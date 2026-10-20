@@ -53,6 +53,9 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
 
     override fun onResume() {
         super.onResume()
+        if (findPreference<Preference>(KEY_CUSTOM_LOCKSCREEN) != null) {
+            updateDepthWallpaperDependency()
+        }
         val category = findPreference<androidx.preference.PreferenceCategory>("profile_input_methods")
             ?: return
         category.removeAll()
@@ -172,10 +175,16 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
             true
         }
 
-        bindSwitch(KEY_CUSTOM_LOCKSCREEN, SystemPropertiesHelper.getBoolean(CUSTOM_LOCKSCREEN_KEY, false)) { enabled ->
-            val targetValue = if (enabled) "true" else "false"
-            SystemPropertiesHelper.set(CUSTOM_LOCKSCREEN_KEY, targetValue)
-            sendCustomLockscreenBroadcast()
+        findPreference<SwitchPreferenceCompat>(KEY_CUSTOM_LOCKSCREEN)?.apply {
+            isPersistent = false
+            setOnPreferenceChangeListener { _, value ->
+                val enabled = value as Boolean
+                SystemPropertiesHelper.set(CUSTOM_LOCKSCREEN_KEY, enabled.toString())
+                // Property writes may fail. Derive dependencies from the value actually stored.
+                updateDepthWallpaperDependency()
+                sendCustomLockscreenBroadcast()
+                SystemPropertiesHelper.getBoolean(CUSTOM_LOCKSCREEN_KEY, false) == enabled
+            }
         }
 
         findPreference<Preference>(KEY_CUSTOM_LOCKSCREEN_SETTINGS)?.apply {
@@ -186,11 +195,23 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
             }
         }
 
-        bindSwitch(KEY_DEPTH_WALLPAPER, SystemPropertiesHelper.getBoolean(DEPTH_WALLPAPER_KEY, false)) { enabled ->
-            val targetValue = if (enabled) ENABLED_VALUE else DISABLED_VALUE
-            SystemPropertiesHelper.set(DEPTH_WALLPAPER_KEY, targetValue)
-            sendCustomLockscreenBroadcast()
+        findPreference<SwitchPreferenceCompat>(KEY_DEPTH_WALLPAPER)?.apply {
+            isPersistent = false
+            setOnPreferenceChangeListener { _, value ->
+                val enabled = value as Boolean
+                if (enabled && !SystemPropertiesHelper.getBoolean(CUSTOM_LOCKSCREEN_KEY, false)) {
+                    updateDepthWallpaperDependency()
+                    false
+                } else {
+                    SystemPropertiesHelper.set(
+                        DEPTH_WALLPAPER_KEY, if (enabled) ENABLED_VALUE else DISABLED_VALUE
+                    )
+                    sendCustomLockscreenBroadcast()
+                    SystemPropertiesHelper.getBoolean(DEPTH_WALLPAPER_KEY, false) == enabled
+                }
+            }
         }
+        updateDepthWallpaperDependency()
 
         findPreference<Preference>(KEY_DEPTH_WALLPAPER_SETTINGS)?.apply {
             isPersistent = false
@@ -203,6 +224,21 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
         bindSwitch(KEY_LOCKSCREEN_DIM, SystemPropertiesHelper.getBoolean(LOCKSCREEN_DIM_KEY, false)) { enabled ->
             SystemPropertiesHelper.set(LOCKSCREEN_DIM_KEY, enabled.toString())
         }
+    }
+
+    private fun updateDepthWallpaperDependency() {
+        val customEnabled = SystemPropertiesHelper.getBoolean(CUSTOM_LOCKSCREEN_KEY, false)
+        if (!customEnabled && SystemPropertiesHelper.getBoolean(DEPTH_WALLPAPER_KEY, false)) {
+            SystemPropertiesHelper.set(DEPTH_WALLPAPER_KEY, DISABLED_VALUE)
+            sendCustomLockscreenBroadcast()
+        }
+        findPreference<SwitchPreferenceCompat>(KEY_CUSTOM_LOCKSCREEN)?.isChecked = customEnabled
+        findPreference<SwitchPreferenceCompat>(KEY_DEPTH_WALLPAPER)?.apply {
+            isEnabled = customEnabled
+            isChecked = customEnabled &&
+                SystemPropertiesHelper.getBoolean(DEPTH_WALLPAPER_KEY, false)
+        }
+        findPreference<Preference>(KEY_DEPTH_WALLPAPER_SETTINGS)?.isEnabled = customEnabled
     }
 
     /**
@@ -589,7 +625,11 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
     // TODO: Move this to utils
     private fun sendCustomLockscreenBroadcast() {
         try {
-            val intent = Intent("org.avium.systemui.lockscreen.SETTINGS_CHANGED")
+            val intent = Intent("org.avium.systemui.lockscreen.SETTINGS_CHANGED").apply {
+                // Explicit delivery is required on recent Android releases; the settings update
+                // must reach SystemUI even when the receiver is registered dynamically.
+                setPackage("com.android.systemui")
+            }
             intent.flags = Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND
             requireContext().sendBroadcast(intent)
         } catch (e: Exception) {
@@ -612,6 +652,10 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
 
     // TODO: Move this to utils
     private fun launchDepthWallpaperApp() {
+        if (!SystemPropertiesHelper.getBoolean(CUSTOM_LOCKSCREEN_KEY, false)) {
+            updateDepthWallpaperDependency()
+            return
+        }
         try {
             val intent = Intent().apply {
                 setClassName("org.avium.aviumdepthwallpaper", "org.avium.aviumdepthwallpaper.MainActivity")
