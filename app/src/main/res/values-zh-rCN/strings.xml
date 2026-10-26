@@ -114,4 +114,6 @@
     <string name="profile_ime_summary">在此空间使用主空间选中的输入法，输入法可以处理此处输入的内容。下次点击输入框时生效；关闭后恢复该空间自己的输入法。</string>
     <string name="profile_ime_clone">应用分身</string>
     <string name="profile_ime_private">隐私空间</string>
+    <string name="privacy_indicator_show_system_apps_title">显示系统应用隐私指示器</string>
+    <string name="privacy_indicator_show_system_apps_summary">系统应用使用相机、麦克风或位置信息时显示隐私指示器</string>
 </resources>
