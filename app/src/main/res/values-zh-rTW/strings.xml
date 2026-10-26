@@ -111,4 +111,6 @@
     <string name="profile_ime_summary">在此空間使用主空間選取的輸入法，輸入法可以處理此處輸入的內容。下次點選輸入框時生效；關閉後恢復此空間自己的輸入法。</string>
     <string name="profile_ime_clone">應用分身</string>
     <string name="profile_ime_private">私人空間</string>
+    <string name="privacy_indicator_show_system_apps_title">顯示系統應用程式隱私指示器</string>
+    <string name="privacy_indicator_show_system_apps_summary">系統應用程式使用相機、麥克風或位置資訊時顯示隱私指示器</string>
 </resources>

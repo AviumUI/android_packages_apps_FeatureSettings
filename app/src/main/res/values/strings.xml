@@ -128,4 +128,6 @@
     <string name="profile_ime_summary">Use the main space’s selected keyboard in this space. The keyboard can process text entered here. Applies when you next focus a text field; turn off to restore the space’s own keyboard.</string>
     <string name="profile_ime_clone">Cloned apps</string>
     <string name="profile_ime_private">Private space</string>
+    <string name="privacy_indicator_show_system_apps_title">Show system app privacy indicators</string>
+    <string name="privacy_indicator_show_system_apps_summary">Show privacy indicators when system apps use the camera, microphone, or location</string>
 </resources>

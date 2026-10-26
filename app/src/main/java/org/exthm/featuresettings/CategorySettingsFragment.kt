@@ -103,6 +103,12 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
             1
         )
         bindSettingToggle(KEY_STATUSBAR_NOTIF_COUNT, STATUSBAR_NOTIF_COUNT_KEY, SettingTable.SYSTEM)
+        bindSettingToggle(
+            KEY_PRIVACY_INDICATOR_SHOW_SYSTEM_APPS,
+            KEY_PRIVACY_INDICATOR_SHOW_SYSTEM_APPS,
+            SettingTable.SYSTEM,
+            0
+        )
     }
 
     private fun bindDesktopPreferences() {
@@ -684,6 +690,7 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
         private const val STATUSBAR_COLORED_ICONS_KEY = "statusbar_colored_icons"
         private const val SHOW_MEDIA_SQUIGGLE_ANIMATION_KEY = "show_media_squiggle_animation"
         private const val STATUSBAR_NOTIF_COUNT_KEY = "statusbar_notif_count"
+        private const val KEY_PRIVACY_INDICATOR_SHOW_SYSTEM_APPS = "privacy_indicator_show_system_apps"
         private const val KEY_STATUS_BAR_LYRIC = "status_bar_lyric"
         private const val KEY_STATUSBAR_COLORED_ICONS = "statusbar_colored_icons"
         private const val KEY_SHOW_MEDIA_SQUIGGLE_ANIMATION = "show_media_squiggle_animation"
