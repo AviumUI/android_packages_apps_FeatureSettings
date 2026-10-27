@@ -32,6 +32,7 @@ import com.android.settingslib.widget.SettingsBasePreferenceFragment
 import org.exthm.featuresettings.ui.settings.SettingsCategory
 import org.exthm.featuresettings.utils.SystemPropertiesHelper
 import java.io.File
+import org.json.JSONObject
 
 class CategorySettingsFragment : SettingsBasePreferenceFragment() {
 
@@ -185,11 +186,11 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
             isPersistent = false
             setOnPreferenceChangeListener { _, value ->
                 val enabled = value as Boolean
-                SystemPropertiesHelper.set(CUSTOM_LOCKSCREEN_KEY, enabled.toString())
-                // Property writes may fail. Derive dependencies from the value actually stored.
+                val config = customLockscreenConfig().put("enabled", enabled)
+                val saved = Settings.Secure.putString(requireContext().contentResolver,
+                    CUSTOM_LOCKSCREEN_KEY, config.toString())
                 updateDepthWallpaperDependency()
-                sendCustomLockscreenBroadcast()
-                SystemPropertiesHelper.getBoolean(CUSTOM_LOCKSCREEN_KEY, false) == enabled
+                saved && isCustomLockscreenEnabled() == enabled
             }
         }
 
@@ -205,7 +206,7 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
             isPersistent = false
             setOnPreferenceChangeListener { _, value ->
                 val enabled = value as Boolean
-                if (enabled && !SystemPropertiesHelper.getBoolean(CUSTOM_LOCKSCREEN_KEY, false)) {
+                if (enabled && !isCustomLockscreenEnabled()) {
                     updateDepthWallpaperDependency()
                     false
                 } else {
@@ -232,8 +233,21 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
         }
     }
 
+    private fun customLockscreenConfig(): JSONObject {
+        val raw = Settings.Secure.getString(requireContext().contentResolver, CUSTOM_LOCKSCREEN_KEY)
+        return try {
+            if (raw.isNullOrEmpty()) JSONObject() else JSONObject(raw)
+        } catch (e: org.json.JSONException) {
+            android.util.Log.w(TAG, "Invalid custom lockscreen configuration", e)
+            JSONObject()
+        }
+    }
+
+    private fun isCustomLockscreenEnabled(): Boolean =
+        customLockscreenConfig().optBoolean("enabled", false)
+
     private fun updateDepthWallpaperDependency() {
-        val customEnabled = SystemPropertiesHelper.getBoolean(CUSTOM_LOCKSCREEN_KEY, false)
+        val customEnabled = isCustomLockscreenEnabled()
         if (!customEnabled && SystemPropertiesHelper.getBoolean(DEPTH_WALLPAPER_KEY, false)) {
             SystemPropertiesHelper.set(DEPTH_WALLPAPER_KEY, DISABLED_VALUE)
             sendCustomLockscreenBroadcast()
@@ -331,7 +345,6 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
             startActivity(org.exthm.featuresettings.tee.TeeSoftDebugActivity.newIntent(requireContext()))
             true
         }
-
     }
 
     // TODO: Move this to utils
@@ -647,8 +660,8 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
     private fun launchCustomLockscreenApp() {
         try {
             val intent = Intent().apply {
+                // Keep the editor on this task so applying/closing returns to settings.
                 setClassName("org.avium.lockscreenedit", "org.avium.lockscreenedit.MainActivity")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             startActivity(intent)
         } catch (e: Exception) {
@@ -658,7 +671,7 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
 
     // TODO: Move this to utils
     private fun launchDepthWallpaperApp() {
-        if (!SystemPropertiesHelper.getBoolean(CUSTOM_LOCKSCREEN_KEY, false)) {
+        if (!isCustomLockscreenEnabled()) {
             updateDepthWallpaperDependency()
             return
         }
@@ -714,7 +727,7 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
         // Lockscreen
         private const val MUSIC_LOCKSCREEN_KEY = "persist.avium.lockscreen.music"
         private const val MUSIC_LOCKSCREEN_UNLOCK_KEY = "persist.avium.lockscreen.music.unlock"
-        private const val CUSTOM_LOCKSCREEN_KEY = "persist.avium.customlockscreen.enable"
+        private const val CUSTOM_LOCKSCREEN_KEY = "avium_custom_lockscreen_config"
         private const val DEPTH_WALLPAPER_KEY = "persist.avium.depthwallpaper"
         private const val LOCKSCREEN_DIM_KEY = "persist.avium.lockscreendim"
         private const val KEY_MUSIC_LOCKSCREEN = "music_lockscreen"
