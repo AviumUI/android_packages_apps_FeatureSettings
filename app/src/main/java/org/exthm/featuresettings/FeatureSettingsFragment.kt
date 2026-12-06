@@ -16,6 +16,7 @@
 
 package org.exthm.featuresettings
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import com.android.settingslib.widget.SettingsBasePreferenceFragment
@@ -31,6 +32,17 @@ class FeatureSettingsFragment : SettingsBasePreferenceFragment() {
 
     companion object {
         private const val KEY_FEATURE_GRID = "feature_grid"
+        internal const val AVIUM_PERMISSION_PACKAGE = "org.avium.permission"
+        internal const val AVIUM_SENSOR_ACTIVITY =
+            "org.avium.permission.ui.sensor.SensorPermissionsActivity"
+        internal const val AVIUM_PERMISSION_HOME_ACTIVITY =
+            "org.avium.permission.ui.compose.PermissionHomeComposeActivity"
+
+        internal fun sensorControlIntent(): Intent =
+            Intent().setClassName(AVIUM_PERMISSION_PACKAGE, AVIUM_SENSOR_ACTIVITY)
+
+        internal fun permissionHomeIntent(): Intent =
+            Intent().setClassName(AVIUM_PERMISSION_PACKAGE, AVIUM_PERMISSION_HOME_ACTIVITY)
     }
 
     private fun bindGridTiles() {
@@ -48,10 +60,18 @@ class FeatureSettingsFragment : SettingsBasePreferenceFragment() {
             startActivity(CategoryActivity.newIntent(requireContext(), SettingsCategory.LOCKSCREEN))
         }
         gridPref.findViewById<View>(R.id.tile_privacy_security)?.setOnClickListener {
-            startActivity(CategoryActivity.newIntent(requireContext(), SettingsCategory.PRIVACY_SECURITY))
+            openSensorControl()
         }
         gridPref.findViewById<View>(R.id.tile_support)?.setOnClickListener {
             startActivity(org.exthm.featuresettings.ui.support.SupportActivity.newIntent(requireContext()))
         }
+    }
+
+    private fun openSensorControl() {
+        val pm = requireContext().packageManager
+        val target = sensorControlIntent().takeIf { it.resolveActivity(pm) != null }
+            ?: permissionHomeIntent().takeIf { it.resolveActivity(pm) != null }
+            ?: return
+        runCatching { startActivity(target) }
     }
 }

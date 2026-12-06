@@ -13,6 +13,17 @@ class CategoryActivity : CollapsingToolbarBaseActivity() {
 
         val categoryId = intent.getStringExtra(EXTRA_CATEGORY)
         val category = SettingsCategory.fromId(categoryId)
+        if (category == SettingsCategory.PRIVACY_SECURITY) {
+            val target = FeatureSettingsFragment.sensorControlIntent()
+                .takeIf { it.resolveActivity(packageManager) != null }
+                ?: FeatureSettingsFragment.permissionHomeIntent()
+                    .takeIf { it.resolveActivity(packageManager) != null }
+            if (target != null) {
+                runCatching { startActivity(target) }
+            }
+            finish()
+            return
+        }
         title = getString(category.titleRes)
 
         if (savedInstanceState == null) {

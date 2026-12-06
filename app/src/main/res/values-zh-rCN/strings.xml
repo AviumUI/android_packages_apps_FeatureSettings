@@ -10,16 +10,6 @@
     <string name="main_ps">启用后可能会对系统稳定性和性能产生影响</string>
     <string name="lab_summary">实验室功能，酌情使用</string>
     <string name="feature_categories_title">功能分类</string>
-    <string name="disable_sensor_title">应用开启时禁用传感器 7 秒</string>
-    <string name="disable_sensor_switch_summary">应用启动时临时禁用传感器</string>
-    <string name="disable_sensor_apps_title">选择应用</string>
-    <string name="disable_sensor_summary_none">点击选择应用</string>
-    <string name="disable_sensor_summary_selected">已选择 %d 个应用</string>
-    <string name="app_selection_dialog_title">选择应用</string>
-    <string name="sensor_mode_1_title">仅拦截前7秒</string>
-    <string name="sensor_mode_1_summary">仅在应用切换到前台后的前7秒内拦截传感器</string>
-    <string name="sensor_mode_2_title">始终拦截</string>
-    <string name="sensor_mode_2_summary">应用在前台时始终拦截传感器</string>
 
     <!-- 支持页面 -->
     <string name="support_title">支持</string>
