@@ -26,12 +26,6 @@
     <string name="main_ps">啟用後可能會對系統穩定性和效能產生影響</string>
     <string name="lab_summary">實驗室功能，請酌情使用</string>
     <string name="feature_categories_title">功能分類</string>
-    <string name="disable_sensor_title">應用開啟時停用感應器 6 秒</string>
-    <string name="disable_sensor_switch_summary">應用啟動時暫時停用感應器</string>
-    <string name="disable_sensor_apps_title">選擇應用</string>
-    <string name="disable_sensor_summary_none">點按以選擇應用</string>
-    <string name="disable_sensor_summary_selected">已選擇 %d 個應用</string>
-    <string name="app_selection_dialog_title">選擇應用</string>
     <string name="status_bar_lyric_title">狀態列歌詞</string>
     <string name="status_bar_lyric_summary">當播放音樂時，在狀態列顯示歌詞</string>
     <string name="statusbar_settings_title">狀態列設定</string>
