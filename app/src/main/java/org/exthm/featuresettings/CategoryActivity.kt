@@ -29,19 +29,30 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.exthm.featuresettings.tee.TeeSoftDebugActivity
 import org.exthm.featuresettings.ui.compose.FeatureSettingsScaffold
@@ -66,6 +77,17 @@ class CategoryActivity : ComponentActivity() {
         val userId: Int,
         @StringRes val titleRes: Int,
         val enabled: Boolean,
+    )
+
+    private enum class PromptControlTarget {
+        LAUNCH,
+        CLIPBOARD,
+    }
+
+    private data class PromptControlOption(
+        val level: Int,
+        @StringRes val labelRes: Int,
+        @StringRes val summaryRes: Int,
     )
 
     private lateinit var category: SettingsCategory
@@ -99,6 +121,9 @@ class CategoryActivity : ComponentActivity() {
     private var forceScreenshot by mutableStateOf(false)
     private var mistouchPrevention by mutableStateOf(true)
     private var gmsEnabled by mutableStateOf(false)
+    private var launchPromptControlLevel by mutableIntStateOf(PROMPT_CONTROL_DEFAULT)
+    private var clipboardPromptControlLevel by mutableIntStateOf(PROMPT_CONTROL_DEFAULT)
+    private var activePromptControlDialog by mutableStateOf<PromptControlTarget?>(null)
     private var profileImeItems by mutableStateOf<List<ProfileImeState>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -182,7 +207,90 @@ class CategoryActivity : ComponentActivity() {
         mistouchPrevention =
             Settings.Secure.getInt(contentResolver, MISTOUCH_PREVENTION_KEY, 1) == 1
         gmsEnabled = Settings.Secure.getInt(contentResolver, GMS_ENABLED_KEY, 0) == 1
+        launchPromptControlLevel = normalizePromptControlLevel(
+            Settings.Secure.getInt(
+                contentResolver,
+                AVIUM_LAUNCH_PROMPT_LEVEL_KEY,
+                PROMPT_CONTROL_DEFAULT,
+            ),
+        )
+        clipboardPromptControlLevel = normalizePromptControlLevel(
+            Settings.Secure.getInt(
+                contentResolver,
+                AVIUM_CLIPBOARD_PROMPT_LEVEL_KEY,
+                PROMPT_CONTROL_DEFAULT,
+            ),
+        )
         loadProfileImeState()
+    }
+
+    private fun normalizePromptControlLevel(raw: Int): Int = when (raw) {
+        PROMPT_CONTROL_MINIMAL, PROMPT_CONTROL_STANDARD, PROMPT_CONTROL_FULL -> raw
+        else -> PROMPT_CONTROL_DEFAULT
+    }
+
+    private fun updatePromptControlLevel(target: PromptControlTarget, level: Int) {
+        val normalized = normalizePromptControlLevel(level)
+        val key = when (target) {
+            PromptControlTarget.LAUNCH -> AVIUM_LAUNCH_PROMPT_LEVEL_KEY
+            PromptControlTarget.CLIPBOARD -> AVIUM_CLIPBOARD_PROMPT_LEVEL_KEY
+        }
+        val saved = Settings.Secure.putInt(contentResolver, key, normalized)
+        if (saved) {
+            when (target) {
+                PromptControlTarget.LAUNCH -> launchPromptControlLevel = normalized
+                PromptControlTarget.CLIPBOARD -> clipboardPromptControlLevel = normalized
+            }
+        }
+    }
+
+    private fun promptControlOptions(target: PromptControlTarget): List<PromptControlOption> =
+        when (target) {
+            PromptControlTarget.LAUNCH -> listOf(
+                PromptControlOption(
+                    level = PROMPT_CONTROL_MINIMAL,
+                    labelRes = R.string.permission_prompt_level_minimal,
+                    summaryRes = R.string.launch_prompt_level_minimal_summary,
+                ),
+                PromptControlOption(
+                    level = PROMPT_CONTROL_STANDARD,
+                    labelRes = R.string.permission_prompt_level_standard,
+                    summaryRes = R.string.launch_prompt_level_standard_summary,
+                ),
+                PromptControlOption(
+                    level = PROMPT_CONTROL_FULL,
+                    labelRes = R.string.permission_prompt_level_full,
+                    summaryRes = R.string.launch_prompt_level_full_summary,
+                ),
+            )
+            PromptControlTarget.CLIPBOARD -> listOf(
+                PromptControlOption(
+                    level = PROMPT_CONTROL_MINIMAL,
+                    labelRes = R.string.permission_prompt_level_minimal,
+                    summaryRes = R.string.clipboard_prompt_level_minimal_summary,
+                ),
+                PromptControlOption(
+                    level = PROMPT_CONTROL_STANDARD,
+                    labelRes = R.string.permission_prompt_level_standard,
+                    summaryRes = R.string.clipboard_prompt_level_standard_summary,
+                ),
+                PromptControlOption(
+                    level = PROMPT_CONTROL_FULL,
+                    labelRes = R.string.permission_prompt_level_full,
+                    summaryRes = R.string.clipboard_prompt_level_full_summary,
+                ),
+            )
+        }
+
+    @Composable
+    private fun promptControlItemSummary(target: PromptControlTarget, level: Int): String {
+        val option = promptControlOptions(target).firstOrNull { it.level == level }
+            ?: promptControlOptions(target).first { it.level == PROMPT_CONTROL_DEFAULT }
+        return stringResource(
+            R.string.permission_prompt_level_summary_format,
+            stringResource(option.labelRes),
+            stringResource(option.summaryRes),
+        )
     }
 
     private fun loadProfileImeState() {
@@ -474,6 +582,69 @@ class CategoryActivity : ComponentActivity() {
                 dismissButton = {
                     TextButton(onClick = { showRebootDialog = false }) {
                         Text(stringResource(R.string.reboot_dialog_reboot_later))
+                    }
+                },
+            )
+        }
+
+        activePromptControlDialog?.let { target ->
+            val currentLevel = when (target) {
+                PromptControlTarget.LAUNCH -> launchPromptControlLevel
+                PromptControlTarget.CLIPBOARD -> clipboardPromptControlLevel
+            }
+            val titleRes = when (target) {
+                PromptControlTarget.LAUNCH -> R.string.launch_prompt_control_title
+                PromptControlTarget.CLIPBOARD -> R.string.clipboard_prompt_control_title
+            }
+            val options = promptControlOptions(target)
+            AlertDialog(
+                onDismissRequest = { activePromptControlDialog = null },
+                title = { Text(stringResource(titleRes)) },
+                text = {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        options.forEach { option ->
+                            val selected = currentLevel == option.level
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectable(
+                                        selected = selected,
+                                        role = Role.RadioButton,
+                                        onClick = {
+                                            updatePromptControlLevel(target, option.level)
+                                            activePromptControlDialog = null
+                                        },
+                                    )
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(
+                                    selected = selected,
+                                    onClick = null,
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(option.labelRes),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(option.summaryRes),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { activePromptControlDialog = null }) {
+                        Text(stringResource(android.R.string.cancel))
                     }
                 },
             )
@@ -844,6 +1015,37 @@ class CategoryActivity : ComponentActivity() {
                 }
             }
 
+            item(key = "header_permission_prompt") {
+                SettingsSectionHeader(
+                    title = stringResource(R.string.system_group_permission_prompt),
+                    modifier = animateSettingsItem(),
+                )
+            }
+            item(key = "group_permission_prompt") {
+                SettingsCardGroup(modifier = animateSettingsItem()) {
+                    SettingsPreferenceItem(
+                        title = stringResource(R.string.launch_prompt_control_title),
+                        summary = promptControlItemSummary(
+                            PromptControlTarget.LAUNCH,
+                            launchPromptControlLevel,
+                        ),
+                        showChevron = true,
+                        position = SettingsCardPosition.First,
+                        onClick = { activePromptControlDialog = PromptControlTarget.LAUNCH },
+                    )
+                    SettingsPreferenceItem(
+                        title = stringResource(R.string.clipboard_prompt_control_title),
+                        summary = promptControlItemSummary(
+                            PromptControlTarget.CLIPBOARD,
+                            clipboardPromptControlLevel,
+                        ),
+                        showChevron = true,
+                        position = SettingsCardPosition.Last,
+                        onClick = { activePromptControlDialog = PromptControlTarget.CLIPBOARD },
+                    )
+                }
+            }
+
             if (profileImeItems.isNotEmpty()) {
                 item(key = "header_profile_ime") {
                     SettingsSectionHeader(
@@ -916,6 +1118,14 @@ class CategoryActivity : ComponentActivity() {
 
         // System -> GMS
         private const val GMS_ENABLED_KEY = "gms_enabled"
+
+        // System -> Permission Prompts
+        private const val AVIUM_LAUNCH_PROMPT_LEVEL_KEY = "avium_permission_launch_prompt_level"
+        private const val AVIUM_CLIPBOARD_PROMPT_LEVEL_KEY = "avium_permission_clipboard_prompt_level"
+        private const val PROMPT_CONTROL_MINIMAL = 0
+        private const val PROMPT_CONTROL_STANDARD = 1
+        private const val PROMPT_CONTROL_FULL = 2
+        private const val PROMPT_CONTROL_DEFAULT = PROMPT_CONTROL_STANDARD
 
         // System -> Profile IME
         private const val AVIUM_USE_PARENT_IME_KEY = "avium_use_parent_ime"

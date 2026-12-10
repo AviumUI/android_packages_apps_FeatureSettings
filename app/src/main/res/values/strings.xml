@@ -119,4 +119,19 @@
     <string name="profile_ime_private">Private space</string>
     <string name="privacy_indicator_show_system_apps_title">Show system app privacy indicators</string>
     <string name="privacy_indicator_show_system_apps_summary">Show privacy indicators when system apps use the camera, microphone, or location</string>
+
+    <!-- System -> Permission Prompts -->
+    <string name="system_group_permission_prompt">Permission prompts</string>
+    <string name="launch_prompt_control_title">App launch prompt controls</string>
+    <string name="clipboard_prompt_control_title">Clipboard prompt controls</string>
+    <string name="permission_prompt_level_minimal">Minimal</string>
+    <string name="permission_prompt_level_standard">Standard</string>
+    <string name="permission_prompt_level_full">Full</string>
+    <string name="permission_prompt_level_summary_format">%1$s · %2$s</string>
+    <string name="launch_prompt_level_minimal_summary">Allow once and Don’t allow</string>
+    <string name="launch_prompt_level_standard_summary">Allow once, Always allow, and Don’t allow</string>
+    <string name="launch_prompt_level_full_summary">Includes Always allow and Always deny</string>
+    <string name="clipboard_prompt_level_minimal_summary">While using the app and Don’t allow</string>
+    <string name="clipboard_prompt_level_standard_summary">While using the app, Temporary, and Don’t allow</string>
+    <string name="clipboard_prompt_level_full_summary">Includes Always allow, Temporary, and Always deny</string>
 </resources>
