@@ -106,4 +106,19 @@
     <string name="profile_ime_private">隐私空间</string>
     <string name="privacy_indicator_show_system_apps_title">显示系统应用隐私指示器</string>
     <string name="privacy_indicator_show_system_apps_summary">系统应用使用相机、麦克风或位置信息时显示隐私指示器</string>
+
+    <!-- 系统 -> 权限弹窗 -->
+    <string name="system_group_permission_prompt">权限弹窗</string>
+    <string name="launch_prompt_control_title">应用跳转弹窗快捷控制</string>
+    <string name="clipboard_prompt_control_title">剪贴板弹窗快捷控制</string>
+    <string name="permission_prompt_level_minimal">精简</string>
+    <string name="permission_prompt_level_standard">标准</string>
+    <string name="permission_prompt_level_full">完整</string>
+    <string name="permission_prompt_level_summary_format">%1$s · %2$s</string>
+    <string name="launch_prompt_level_minimal_summary">本次允许、不允许</string>
+    <string name="launch_prompt_level_standard_summary">本次允许、始终允许、不允许</string>
+    <string name="launch_prompt_level_full_summary">本次允许、始终允许、不允许、始终拒绝</string>
+    <string name="clipboard_prompt_level_minimal_summary">仅在使用时允许、不允许</string>
+    <string name="clipboard_prompt_level_standard_summary">仅在使用时允许、仅限这段时间、不允许</string>
+    <string name="clipboard_prompt_level_full_summary">始终允许、仅在使用时允许、仅限这段时间、不允许、始终拒绝</string>
 </resources>

@@ -85,4 +85,19 @@
     <string name="profile_ime_private">私人空間</string>
     <string name="privacy_indicator_show_system_apps_title">顯示系統應用程式私隱指示器</string>
     <string name="privacy_indicator_show_system_apps_summary">系統應用程式使用相機、咪高峰或位置資訊時顯示私隱指示器</string>
+
+    <!-- 系統 -> 權限彈窗 -->
+    <string name="system_group_permission_prompt">權限彈窗</string>
+    <string name="launch_prompt_control_title">應用程式跳轉彈窗快捷控制</string>
+    <string name="clipboard_prompt_control_title">剪貼簿彈窗快捷控制</string>
+    <string name="permission_prompt_level_minimal">精簡</string>
+    <string name="permission_prompt_level_standard">標準</string>
+    <string name="permission_prompt_level_full">完整</string>
+    <string name="permission_prompt_level_summary_format">%1$s · %2$s</string>
+    <string name="launch_prompt_level_minimal_summary">僅允許這一次、不允許</string>
+    <string name="launch_prompt_level_standard_summary">僅允許這一次、一律允許、不允許</string>
+    <string name="launch_prompt_level_full_summary">僅允許這一次、一律允許、不允許、一律拒絕</string>
+    <string name="clipboard_prompt_level_minimal_summary">僅於使用時允許、不允許</string>
+    <string name="clipboard_prompt_level_standard_summary">僅於使用時允許、僅限這段時間、不允許</string>
+    <string name="clipboard_prompt_level_full_summary">一律允許、僅於使用時允許、僅限這段時間、不允許、一律拒絕</string>
 </resources>
