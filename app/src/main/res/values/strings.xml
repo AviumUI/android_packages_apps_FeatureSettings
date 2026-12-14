@@ -21,17 +21,6 @@
     <string name="category_privacy_security_summary">Sensor and privacy controls</string>
     <string name="category_lockscreen_summary">Lockscreen visuals and behavior</string>
     <string name="category_system_summary">System utilities and capture</string>
-    <string name="disable_sensor_title">Disable sensors for 7 seconds when app starts</string>
-    <string name="disable_sensor_switch_summary">Temporarily disable sensors when apps start</string>
-    <string name="disable_sensor_apps_title">Select apps</string>
-
-    <string name="disable_sensor_summary_none">Click to select apps</string>
-    <string name="disable_sensor_summary_selected">%d apps selected</string>
-    <string name="app_selection_dialog_title">Select Apps</string>
-    <string name="sensor_mode_1_title">Block First 7 Seconds</string>
-    <string name="sensor_mode_1_summary">Only block sensors for the first 7 seconds after app comes to foreground</string>
-    <string name="sensor_mode_2_title">Block Always</string>
-    <string name="sensor_mode_2_summary">Always block sensors when app is in foreground</string>
 
     <!-- Support Page -->
     <string name="support_title">Support</string>
@@ -128,4 +117,6 @@
     <string name="profile_ime_summary">Use the main space’s selected keyboard in this space. The keyboard can process text entered here. Applies when you next focus a text field; turn off to restore the space’s own keyboard.</string>
     <string name="profile_ime_clone">Cloned apps</string>
     <string name="profile_ime_private">Private space</string>
+    <string name="privacy_indicator_show_system_apps_title">Show system app privacy indicators</string>
+    <string name="privacy_indicator_show_system_apps_summary">Show privacy indicators when system apps use the camera, microphone, or location</string>
 </resources>

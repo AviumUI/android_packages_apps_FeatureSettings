@@ -20,32 +20,27 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.net.wifi.WifiManager
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
-import android.widget.RadioButton
-import android.widget.RadioGroup
-import android.widget.TextView
 import androidx.preference.Preference
 import androidx.preference.SwitchPreferenceCompat
 import com.android.settingslib.widget.SettingsBasePreferenceFragment
 import org.exthm.featuresettings.ui.settings.SettingsCategory
 import org.exthm.featuresettings.utils.SystemPropertiesHelper
 import java.io.File
+import org.json.JSONObject
 
 class CategorySettingsFragment : SettingsBasePreferenceFragment() {
-
-    private var installedApps: List<AppInfo> = emptyList()
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         val categoryId = arguments?.getString(ARG_CATEGORY)
         val category = SettingsCategory.fromId(categoryId)
-        setPreferencesFromResource(getCategoryXml(category), rootKey)
+        val xmlRes = getCategoryXml(category) ?: return
+        setPreferencesFromResource(xmlRes, rootKey)
 
         when (category) {
             SettingsCategory.STATUS_BAR -> bindStatusBarPreferences()
             SettingsCategory.DESKTOP -> bindDesktopPreferences()
-            SettingsCategory.PRIVACY_SECURITY -> bindPrivacyPreferences()
+            SettingsCategory.PRIVACY_SECURITY -> Unit
             SettingsCategory.LOCKSCREEN -> bindLockscreenPreferences()
             SettingsCategory.SYSTEM -> bindSystemPreferences()
         }
@@ -53,6 +48,9 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
 
     override fun onResume() {
         super.onResume()
+        if (findPreference<Preference>(KEY_CUSTOM_LOCKSCREEN) != null) {
+            updateDepthWallpaperDependency()
+        }
         val category = findPreference<androidx.preference.PreferenceCategory>("profile_input_methods")
             ?: return
         category.removeAll()
@@ -77,11 +75,11 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
         category.isVisible = category.preferenceCount > 0
     }
 
-    private fun getCategoryXml(category: SettingsCategory): Int {
+    private fun getCategoryXml(category: SettingsCategory): Int? {
         return when (category) {
             SettingsCategory.STATUS_BAR -> R.xml.feature_settings_ui
             SettingsCategory.DESKTOP -> R.xml.feature_settings_desktop
-            SettingsCategory.PRIVACY_SECURITY -> R.xml.feature_settings_privacy
+            SettingsCategory.PRIVACY_SECURITY -> null
             SettingsCategory.LOCKSCREEN -> R.xml.feature_settings_lockscreen
             SettingsCategory.SYSTEM -> R.xml.feature_settings_system
         }
@@ -100,6 +98,12 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
             1
         )
         bindSettingToggle(KEY_STATUSBAR_NOTIF_COUNT, STATUSBAR_NOTIF_COUNT_KEY, SettingTable.SYSTEM)
+        bindSettingToggle(
+            KEY_PRIVACY_INDICATOR_SHOW_SYSTEM_APPS,
+            KEY_PRIVACY_INDICATOR_SHOW_SYSTEM_APPS,
+            SettingTable.SYSTEM,
+            0
+        )
     }
 
     private fun bindDesktopPreferences() {
@@ -117,35 +121,6 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
         moreSettingsPref?.isPersistent = false
         moreSettingsPref?.setOnPreferenceClickListener {
             startActivity(intent)
-            true
-        }
-    }
-
-    /**
-     * Bind the switches in FeatureSettings -> Security & Privacy,
-     * handle dependence or display logic.
-     */
-    private fun bindPrivacyPreferences() {
-        val appsPref = findPreference<Preference>(KEY_DISABLE_SENSOR_APPS)
-        val disableSensorPref = findPreference<SwitchPreferenceCompat>(KEY_DISABLE_SENSOR)
-
-        val enabled = SystemPropertiesHelper.getBoolean(DISABLE_SENSOR_KEY, false)
-        disableSensorPref?.isPersistent = false
-        disableSensorPref?.isChecked = enabled
-        appsPref?.isEnabled = enabled
-
-        updateDisableSensorSummary(appsPref, loadDisableSensorApps())
-
-        disableSensorPref?.onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, newValue ->
-            val isEnabled = newValue as Boolean
-            SystemPropertiesHelper.set(DISABLE_SENSOR_KEY, isEnabled.toString())
-            appsPref?.isEnabled = isEnabled
-            true
-        }
-
-        appsPref?.isPersistent = false
-        appsPref?.setOnPreferenceClickListener {
-            showDisableSensorAppSelection(appsPref)
             true
         }
     }
@@ -172,10 +147,16 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
             true
         }
 
-        bindSwitch(KEY_CUSTOM_LOCKSCREEN, SystemPropertiesHelper.getBoolean(CUSTOM_LOCKSCREEN_KEY, false)) { enabled ->
-            val targetValue = if (enabled) "true" else "false"
-            SystemPropertiesHelper.set(CUSTOM_LOCKSCREEN_KEY, targetValue)
-            sendCustomLockscreenBroadcast()
+        findPreference<SwitchPreferenceCompat>(KEY_CUSTOM_LOCKSCREEN)?.apply {
+            isPersistent = false
+            setOnPreferenceChangeListener { _, value ->
+                val enabled = value as Boolean
+                val config = customLockscreenConfig().put("enabled", enabled)
+                val saved = Settings.Secure.putString(requireContext().contentResolver,
+                    CUSTOM_LOCKSCREEN_KEY, config.toString())
+                updateDepthWallpaperDependency()
+                saved && isCustomLockscreenEnabled() == enabled
+            }
         }
 
         findPreference<Preference>(KEY_CUSTOM_LOCKSCREEN_SETTINGS)?.apply {
@@ -186,11 +167,23 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
             }
         }
 
-        bindSwitch(KEY_DEPTH_WALLPAPER, SystemPropertiesHelper.getBoolean(DEPTH_WALLPAPER_KEY, false)) { enabled ->
-            val targetValue = if (enabled) ENABLED_VALUE else DISABLED_VALUE
-            SystemPropertiesHelper.set(DEPTH_WALLPAPER_KEY, targetValue)
-            sendCustomLockscreenBroadcast()
+        findPreference<SwitchPreferenceCompat>(KEY_DEPTH_WALLPAPER)?.apply {
+            isPersistent = false
+            setOnPreferenceChangeListener { _, value ->
+                val enabled = value as Boolean
+                if (enabled && !isCustomLockscreenEnabled()) {
+                    updateDepthWallpaperDependency()
+                    false
+                } else {
+                    SystemPropertiesHelper.set(
+                        DEPTH_WALLPAPER_KEY, if (enabled) ENABLED_VALUE else DISABLED_VALUE
+                    )
+                    sendCustomLockscreenBroadcast()
+                    SystemPropertiesHelper.getBoolean(DEPTH_WALLPAPER_KEY, false) == enabled
+                }
+            }
         }
+        updateDepthWallpaperDependency()
 
         findPreference<Preference>(KEY_DEPTH_WALLPAPER_SETTINGS)?.apply {
             isPersistent = false
@@ -203,6 +196,34 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
         bindSwitch(KEY_LOCKSCREEN_DIM, SystemPropertiesHelper.getBoolean(LOCKSCREEN_DIM_KEY, false)) { enabled ->
             SystemPropertiesHelper.set(LOCKSCREEN_DIM_KEY, enabled.toString())
         }
+    }
+
+    private fun customLockscreenConfig(): JSONObject {
+        val raw = Settings.Secure.getString(requireContext().contentResolver, CUSTOM_LOCKSCREEN_KEY)
+        return try {
+            if (raw.isNullOrEmpty()) JSONObject() else JSONObject(raw)
+        } catch (e: org.json.JSONException) {
+            android.util.Log.w(TAG, "Invalid custom lockscreen configuration", e)
+            JSONObject()
+        }
+    }
+
+    private fun isCustomLockscreenEnabled(): Boolean =
+        customLockscreenConfig().optBoolean("enabled", false)
+
+    private fun updateDepthWallpaperDependency() {
+        val customEnabled = isCustomLockscreenEnabled()
+        if (!customEnabled && SystemPropertiesHelper.getBoolean(DEPTH_WALLPAPER_KEY, false)) {
+            SystemPropertiesHelper.set(DEPTH_WALLPAPER_KEY, DISABLED_VALUE)
+            sendCustomLockscreenBroadcast()
+        }
+        findPreference<SwitchPreferenceCompat>(KEY_CUSTOM_LOCKSCREEN)?.isChecked = customEnabled
+        findPreference<SwitchPreferenceCompat>(KEY_DEPTH_WALLPAPER)?.apply {
+            isEnabled = customEnabled
+            isChecked = customEnabled &&
+                SystemPropertiesHelper.getBoolean(DEPTH_WALLPAPER_KEY, false)
+        }
+        findPreference<Preference>(KEY_DEPTH_WALLPAPER_SETTINGS)?.isEnabled = customEnabled
     }
 
     /**
@@ -289,7 +310,6 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
             startActivity(org.exthm.featuresettings.tee.TeeSoftDebugActivity.newIntent(requireContext()))
             true
         }
-
     }
 
     // TODO: Move this to utils
@@ -422,151 +442,6 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
     }
 
     // TODO: Move this to utils
-    private fun showDisableSensorAppSelection(pref: Preference) {
-        if (installedApps.isEmpty()) {
-            loadInstalledApps { showDisableSensorDialog(pref) }
-        } else {
-            showDisableSensorDialog(pref)
-        }
-    }
-
-    // TODO: Move this to utils
-    private fun showDisableSensorDialog(pref: Preference) {
-        if (!isAdded) return
-        if (installedApps.isEmpty()) return
-
-        val configMap = loadDisableSensorAppConfigs().toMutableMap()
-        val appNames = installedApps.map { it.appName }.toTypedArray()
-        val appPackages = installedApps.map { it.packageName }.toTypedArray()
-
-        val dialogView = layoutInflater.inflate(R.layout.dialog_sensor_app_selection, null)
-        val radioGroup = dialogView.findViewById<RadioGroup>(R.id.mode_radio_group)
-        val radioMode1 = dialogView.findViewById<RadioButton>(R.id.radio_mode_1)
-        val radioMode2 = dialogView.findViewById<RadioButton>(R.id.radio_mode_2)
-        val modeDescription = dialogView.findViewById<TextView>(R.id.mode_description)
-        val appList = dialogView.findViewById<android.widget.ListView>(R.id.app_list)
-
-        var currentMode = "1"
-
-        appList.adapter = android.widget.ArrayAdapter(
-            requireContext(),
-            android.R.layout.simple_list_item_multiple_choice,
-            appNames
-        )
-        appList.choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
-
-        fun updateCheckedItems() {
-            for (i in appPackages.indices) {
-                val isChecked = configMap[appPackages[i]] == currentMode
-                appList.setItemChecked(i, isChecked)
-            }
-        }
-
-        fun updateModeDescription() {
-            modeDescription.text = if (currentMode == "1") {
-                getString(R.string.sensor_mode_1_summary)
-            } else {
-                getString(R.string.sensor_mode_2_summary)
-            }
-        }
-
-        radioGroup.setOnCheckedChangeListener { _, checkedId ->
-            currentMode = if (checkedId == R.id.radio_mode_1) "1" else "2"
-            updateModeDescription()
-            updateCheckedItems()
-        }
-
-        appList.setOnItemClickListener { _, _, position, _ ->
-            val packageName = appPackages[position]
-            if (appList.isItemChecked(position)) {
-                configMap[packageName] = currentMode
-            } else {
-                configMap.remove(packageName)
-            }
-        }
-
-        updateModeDescription()
-        updateCheckedItems()
-
-        AlertDialog.Builder(requireContext())
-            .setTitle(R.string.app_selection_dialog_title)
-            .setView(dialogView)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                saveDisableSensorAppConfigs(configMap)
-                updateDisableSensorSummary(pref, configMap.keys)
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    // TODO: Move this to utils
-    private fun loadInstalledApps(onLoaded: () -> Unit) {
-        val context = context ?: return
-        Thread {
-            val pm = context.packageManager
-            val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
-                addCategory(Intent.CATEGORY_LAUNCHER)
-            }
-            val resolveInfoList = pm.queryIntentActivities(mainIntent, 0)
-            val apps = resolveInfoList
-                .mapNotNull { it.activityInfo?.applicationInfo }
-                .distinctBy { it.packageName }
-                .map { appInfo ->
-                    AppInfo(
-                        packageName = appInfo.packageName,
-                        appName = pm.getApplicationLabel(appInfo).toString()
-                    )
-                }
-                .sortedBy { it.appName.lowercase() }
-
-            installedApps = apps
-            Handler(Looper.getMainLooper()).post {
-                if (isAdded) {
-                    onLoaded()
-                }
-            }
-        }.start()
-    }
-
-    // TODO: Move this to utils
-    private fun loadDisableSensorApps(): Set<String> {
-        return loadDisableSensorAppConfigs().keys
-    }
-
-    private fun loadDisableSensorAppConfigs(): Map<String, String> {
-        val appsString = Settings.System.getString(requireContext().contentResolver, SHAKE_SENSORS_BLACKLIST_KEY) ?: ""
-        return if (appsString.isNotBlank()) {
-            appsString.split(';').map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .associate {
-                    val parts = it.split(':')
-                    parts[0] to (parts.getOrNull(1) ?: "1")
-                }
-        } else {
-            emptyMap()
-        }
-    }
-
-    // TODO: Move this to utils
-    private fun saveDisableSensorAppConfigs(configMap: Map<String, String>) {
-        val appsString = if (configMap.isNotEmpty()) {
-            configMap.entries.joinToString(";") { "${it.key}:${it.value}" }
-        } else {
-            ""
-        }
-        Settings.System.putString(requireContext().contentResolver, SHAKE_SENSORS_BLACKLIST_KEY, appsString)
-    }
-
-    // TODO: Move this to utils
-    private fun updateDisableSensorSummary(pref: Preference?, selectedApps: Set<String>) {
-        pref?.summary = if (selectedApps.isEmpty()) {
-            getString(R.string.disable_sensor_summary_none)
-        } else {
-            getString(R.string.disable_sensor_summary_selected, selectedApps.size)
-        }
-    }
-
-    // TODO: Move this to utils
     private fun getLyricEnabled(): Boolean {
         val currentValue = SystemPropertiesHelper.getSecureString(
             requireContext().contentResolver,
@@ -589,7 +464,11 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
     // TODO: Move this to utils
     private fun sendCustomLockscreenBroadcast() {
         try {
-            val intent = Intent("org.avium.systemui.lockscreen.SETTINGS_CHANGED")
+            val intent = Intent("org.avium.systemui.lockscreen.SETTINGS_CHANGED").apply {
+                // Explicit delivery is required on recent Android releases; the settings update
+                // must reach SystemUI even when the receiver is registered dynamically.
+                setPackage("com.android.systemui")
+            }
             intent.flags = Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND
             requireContext().sendBroadcast(intent)
         } catch (e: Exception) {
@@ -601,8 +480,8 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
     private fun launchCustomLockscreenApp() {
         try {
             val intent = Intent().apply {
+                // Keep the editor on this task so applying/closing returns to settings.
                 setClassName("org.avium.lockscreenedit", "org.avium.lockscreenedit.MainActivity")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             startActivity(intent)
         } catch (e: Exception) {
@@ -612,6 +491,10 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
 
     // TODO: Move this to utils
     private fun launchDepthWallpaperApp() {
+        if (!isCustomLockscreenEnabled()) {
+            updateDepthWallpaperDependency()
+            return
+        }
         try {
             val intent = Intent().apply {
                 setClassName("org.avium.aviumdepthwallpaper", "org.avium.aviumdepthwallpaper.MainActivity")
@@ -622,11 +505,6 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
             e.printStackTrace()
         }
     }
-
-    data class AppInfo(
-        val packageName: String,
-        val appName: String
-    )
 
     companion object {
         private const val TAG = "CategorySettingsFragment"
@@ -640,6 +518,7 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
         private const val STATUSBAR_COLORED_ICONS_KEY = "statusbar_colored_icons"
         private const val SHOW_MEDIA_SQUIGGLE_ANIMATION_KEY = "show_media_squiggle_animation"
         private const val STATUSBAR_NOTIF_COUNT_KEY = "statusbar_notif_count"
+        private const val KEY_PRIVACY_INDICATOR_SHOW_SYSTEM_APPS = "privacy_indicator_show_system_apps"
         private const val KEY_STATUS_BAR_LYRIC = "status_bar_lyric"
         private const val KEY_STATUSBAR_COLORED_ICONS = "statusbar_colored_icons"
         private const val KEY_SHOW_MEDIA_SQUIGGLE_ANIMATION = "show_media_squiggle_animation"
@@ -654,16 +533,10 @@ class CategorySettingsFragment : SettingsBasePreferenceFragment() {
         private const val LAUNCHER_PACKAGE = "com.android.launcher3"
         private const val LAUNCHER_SETTINGS_ACTIVITY = "com.android.launcher3.settings.SettingsActivity"
 
-        // Privacy & Security
-        private const val DISABLE_SENSOR_KEY = "persist.avium.disablesensor"
-        private const val SHAKE_SENSORS_BLACKLIST_KEY = "shake_sensors_blacklist_config"
-        private const val KEY_DISABLE_SENSOR = "disable_sensor"
-        private const val KEY_DISABLE_SENSOR_APPS = "disable_sensor_apps"
-
         // Lockscreen
         private const val MUSIC_LOCKSCREEN_KEY = "persist.avium.lockscreen.music"
         private const val MUSIC_LOCKSCREEN_UNLOCK_KEY = "persist.avium.lockscreen.music.unlock"
-        private const val CUSTOM_LOCKSCREEN_KEY = "persist.avium.customlockscreen.enable"
+        private const val CUSTOM_LOCKSCREEN_KEY = "avium_custom_lockscreen_config"
         private const val DEPTH_WALLPAPER_KEY = "persist.avium.depthwallpaper"
         private const val LOCKSCREEN_DIM_KEY = "persist.avium.lockscreendim"
         private const val KEY_MUSIC_LOCKSCREEN = "music_lockscreen"
