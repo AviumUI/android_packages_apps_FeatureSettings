@@ -40,6 +40,9 @@
     <string name="statusbar_colored_icons_summary">通知列圖示顯示為應用程式原始圖示</string>
     <string name="show_squiggle_animation_title">顯示波紋動畫</string>
     <string name="show_squiggle_animation_summary">在媒體面板顯示波紋動畫\n變更後需切換、暫停音樂或拖曳進度列才會生效</string>
+    <string name="volume_panel_settings_title">音量面板</string>
+    <string name="app_volume_show_percentage_title">顯示應用程式音量百分比</string>
+    <string name="app_volume_show_percentage_summary">在展開式應用程式音量滑桿上顯示百分比數值</string>
     <string name="status_bar_notif_count_title">顯示通知數量</string>
     <string name="status_bar_notif_count_summary">狀態列空間不足時，顯示未顯示的通知數量</string>
     <string name="music_lockscreen_title">音樂鎖定畫面</string>
@@ -94,6 +97,8 @@
     <string name="tee_soft_debug_remove_app_message">要將 %1$s 從 TEE 軟模擬目標中移除嗎？</string>
     <string name="tee_soft_debug_add_app">新增應用程式</string>
     <string name="tee_soft_debug_choose_app">選擇應用程式</string>
+    <string name="tee_soft_debug_search_apps_hint">搜尋應用程式</string>
+    <string name="tee_soft_debug_search_apps_empty">找不到符合的應用程式</string>
     <plurals name="tee_soft_debug_enabled_with_apps">
         <item quantity="other">已對 %d 個應用程式啟用</item>
     </plurals>
@@ -103,4 +108,19 @@
     <string name="profile_ime_private">私人空間</string>
     <string name="privacy_indicator_show_system_apps_title">顯示系統應用程式隱私指示器</string>
     <string name="privacy_indicator_show_system_apps_summary">系統應用程式使用相機、麥克風或位置資訊時顯示隱私指示器</string>
+
+    <!-- 系統 -> 權限彈窗 -->
+    <string name="system_group_permission_prompt">權限彈窗</string>
+    <string name="launch_prompt_control_title">應用程式跳轉彈窗快捷控制</string>
+    <string name="clipboard_prompt_control_title">剪貼簿彈窗快捷控制</string>
+    <string name="permission_prompt_level_minimal">精簡</string>
+    <string name="permission_prompt_level_standard">標準</string>
+    <string name="permission_prompt_level_full">完整</string>
+    <string name="permission_prompt_level_summary_format">%1$s · %2$s</string>
+    <string name="launch_prompt_level_minimal_summary">僅允許這一次、不允許</string>
+    <string name="launch_prompt_level_standard_summary">僅允許這一次、一律允許、不允許</string>
+    <string name="launch_prompt_level_full_summary">僅允許這一次、一律允許、不允許、一律拒絕</string>
+    <string name="clipboard_prompt_level_minimal_summary">僅於使用時允許、不允許</string>
+    <string name="clipboard_prompt_level_standard_summary">僅於使用時允許、僅限這段時間、不允許</string>
+    <string name="clipboard_prompt_level_full_summary">一律允許、僅於使用時允許、僅限這段時間、不允許、一律拒絕</string>
 </resources>

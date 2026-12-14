@@ -30,6 +30,9 @@
     <string name="statusbar_colored_icons_summary">通知栏图标显示为应用原始图标</string>
     <string name="show_squiggle_animation_title">显示波纹动画</string>
     <string name="show_squiggle_animation_summary">在媒体面板显示波纹动画\n更改后需切换、暂停音乐或拖动进度条才能生效</string>
+    <string name="volume_panel_settings_title">音量面板</string>
+    <string name="app_volume_show_percentage_title">显示应用音量百分比</string>
+    <string name="app_volume_show_percentage_summary">在展开式应用音量滑块上显示百分比数值</string>
     <string name="status_bar_notif_count_title">显示通知数量</string>
     <string name="status_bar_notif_count_summary">在状态栏空间不足时，显示未显示的通知数量</string>
     <string name="music_lockscreen_title">音乐锁屏</string>
@@ -97,6 +100,8 @@
     <string name="tee_soft_debug_remove_app_message">将 %1$s 从 TEE 软模拟目标中移除？</string>
     <string name="tee_soft_debug_add_app">添加应用</string>
     <string name="tee_soft_debug_choose_app">选择应用</string>
+    <string name="tee_soft_debug_search_apps_hint">搜索应用</string>
+    <string name="tee_soft_debug_search_apps_empty">未找到匹配的应用</string>
     <plurals name="tee_soft_debug_enabled_with_apps">
         <item quantity="other">已对 %d 个应用启用</item>
     </plurals>
@@ -106,4 +111,19 @@
     <string name="profile_ime_private">隐私空间</string>
     <string name="privacy_indicator_show_system_apps_title">显示系统应用隐私指示器</string>
     <string name="privacy_indicator_show_system_apps_summary">系统应用使用相机、麦克风或位置信息时显示隐私指示器</string>
+
+    <!-- 系统 -> 权限弹窗 -->
+    <string name="system_group_permission_prompt">权限弹窗</string>
+    <string name="launch_prompt_control_title">应用跳转弹窗快捷控制</string>
+    <string name="clipboard_prompt_control_title">剪贴板弹窗快捷控制</string>
+    <string name="permission_prompt_level_minimal">精简</string>
+    <string name="permission_prompt_level_standard">标准</string>
+    <string name="permission_prompt_level_full">完整</string>
+    <string name="permission_prompt_level_summary_format">%1$s · %2$s</string>
+    <string name="launch_prompt_level_minimal_summary">本次允许、不允许</string>
+    <string name="launch_prompt_level_standard_summary">本次允许、始终允许、不允许</string>
+    <string name="launch_prompt_level_full_summary">本次允许、始终允许、不允许、始终拒绝</string>
+    <string name="clipboard_prompt_level_minimal_summary">仅在使用时允许、不允许</string>
+    <string name="clipboard_prompt_level_standard_summary">仅在使用时允许、仅限这段时间、不允许</string>
+    <string name="clipboard_prompt_level_full_summary">始终允许、仅在使用时允许、仅限这段时间、不允许、始终拒绝</string>
 </resources>

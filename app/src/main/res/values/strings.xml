@@ -41,6 +41,9 @@
     <string name="statusbar_colored_icons_summary">Use proper app icons for notification icons in status bar</string>
     <string name="show_squiggle_animation_title">Show squiggle animation</string>
     <string name="show_squiggle_animation_summary">Show media panel squiggle animation\nAfter change need to switch music, pause music or move the progress bar to apply</string>
+    <string name="volume_panel_settings_title">Volume panel</string>
+    <string name="app_volume_show_percentage_title">Show app volume percentage</string>
+    <string name="app_volume_show_percentage_summary">Display percentage value on expanded per-app volume sliders</string>
     <string name="status_bar_notif_count_title">Notification count</string>
     <string name="status_bar_notif_count_summary">Display the number of unread notifications on each app icon</string>
     <string name="music_lockscreen_title">Music Lockscreen</string>
@@ -109,6 +112,8 @@
     <string name="tee_soft_debug_remove_app_message">Remove %1$s from TEE Soft Emulate targets?</string>
     <string name="tee_soft_debug_add_app">Add app</string>
     <string name="tee_soft_debug_choose_app">Choose app</string>
+    <string name="tee_soft_debug_search_apps_hint">Search apps</string>
+    <string name="tee_soft_debug_search_apps_empty">No matching apps</string>
     <plurals name="tee_soft_debug_enabled_with_apps">
         <item quantity="one">Enabled for %d app</item>
         <item quantity="other">Enabled for %d apps</item>
@@ -119,4 +124,19 @@
     <string name="profile_ime_private">Private space</string>
     <string name="privacy_indicator_show_system_apps_title">Show system app privacy indicators</string>
     <string name="privacy_indicator_show_system_apps_summary">Show privacy indicators when system apps use the camera, microphone, or location</string>
+
+    <!-- System -> Permission Prompts -->
+    <string name="system_group_permission_prompt">Permission prompts</string>
+    <string name="launch_prompt_control_title">App launch prompt controls</string>
+    <string name="clipboard_prompt_control_title">Clipboard prompt controls</string>
+    <string name="permission_prompt_level_minimal">Minimal</string>
+    <string name="permission_prompt_level_standard">Standard</string>
+    <string name="permission_prompt_level_full">Full</string>
+    <string name="permission_prompt_level_summary_format">%1$s · %2$s</string>
+    <string name="launch_prompt_level_minimal_summary">Allow once and Don’t allow</string>
+    <string name="launch_prompt_level_standard_summary">Allow once, Always allow, and Don’t allow</string>
+    <string name="launch_prompt_level_full_summary">Includes Always allow and Always deny</string>
+    <string name="clipboard_prompt_level_minimal_summary">While using the app and Don’t allow</string>
+    <string name="clipboard_prompt_level_standard_summary">While using the app, Temporary, and Don’t allow</string>
+    <string name="clipboard_prompt_level_full_summary">Includes Always allow, Temporary, and Always deny</string>
 </resources>

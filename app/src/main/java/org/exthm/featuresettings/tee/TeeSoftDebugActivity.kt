@@ -38,30 +38,39 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.exthm.featuresettings.R
 import org.exthm.featuresettings.ui.compose.DrawableImage
@@ -71,8 +80,12 @@ import org.exthm.featuresettings.ui.compose.SettingsCardGroup
 import org.exthm.featuresettings.ui.compose.SettingsCardPosition
 import org.exthm.featuresettings.ui.compose.SettingsCheckboxItem
 import org.exthm.featuresettings.ui.compose.SettingsLoadingIndicator
+import org.exthm.featuresettings.ui.compose.SettingsMainSwitchCard
 import org.exthm.featuresettings.ui.compose.SettingsPreferenceItem
+import org.exthm.featuresettings.ui.compose.SettingsSearchBar
 import org.exthm.featuresettings.ui.compose.SettingsSectionHeader
+import org.exthm.featuresettings.ui.compose.SettingsSegmentOption
+import org.exthm.featuresettings.ui.compose.SettingsSegmentedItem
 import org.exthm.featuresettings.ui.compose.SettingsSwitchItem
 import org.exthm.featuresettings.ui.compose.animateSettingsItem
 import org.exthm.featuresettings.ui.compose.cardPositionFor
@@ -109,9 +122,9 @@ class TeeSoftDebugActivity : ComponentActivity() {
     private var teeTargetPackages by mutableStateOf<Set<String>>(emptySet())
     private var targetAppEntries by mutableStateOf<List<AppEntry>>(emptyList())
 
-    private var showModeDialog by mutableStateOf(false)
     private var pendingRemovePackage by mutableStateOf<String?>(null)
     private var showAppSelection by mutableStateOf(false)
+    private var appSearchQuery by mutableStateOf("")
     private var loadingSelectableApps by mutableStateOf(false)
     private var selectableApps by mutableStateOf<List<AppEntry>>(emptyList())
 
@@ -131,8 +144,9 @@ class TeeSoftDebugActivity : ComponentActivity() {
 
         loadConfigFromStore()
         refreshTargetAppEntries()
+        appSearchQuery = savedInstanceState?.getString(STATE_APP_SEARCH_QUERY).orEmpty()
         if (savedInstanceState?.getBoolean(STATE_SHOW_APP_SELECTION, false) == true) {
-            openAppSelection()
+            openAppSelection(resetSearch = false)
         }
 
         setContent {
@@ -144,6 +158,7 @@ class TeeSoftDebugActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(STATE_SHOW_APP_SELECTION, showAppSelection)
+        outState.putString(STATE_APP_SEARCH_QUERY, appSearchQuery)
         super.onSaveInstanceState(outState)
     }
 
@@ -268,12 +283,6 @@ class TeeSoftDebugActivity : ComponentActivity() {
         }
     }
 
-    private fun modeLabelRes(mode: String): Int = when (mode) {
-        MODE_AUTO -> R.string.tee_soft_debug_mode_auto
-        MODE_GENERATE -> R.string.tee_soft_debug_mode_generate
-        else -> R.string.tee_soft_debug_mode_patch
-    }
-
     private fun launchDocumentPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -378,13 +387,17 @@ class TeeSoftDebugActivity : ComponentActivity() {
         }
     }
 
-    private fun openAppSelection() {
+    private fun openAppSelection(resetSearch: Boolean = true) {
+        if (resetSearch) {
+            appSearchQuery = ""
+        }
         showAppSelection = true
         loadSelectableApps()
     }
 
     private fun closeAppSelection() {
         showAppSelection = false
+        appSearchQuery = ""
         refreshTargetAppEntries()
     }
 
@@ -461,6 +474,7 @@ class TeeSoftDebugActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     private fun TeeMainSettingsScreen(onBack: () -> Unit) {
         val keyboxSummary = if (teeKeyboxPath.isEmpty()) {
@@ -468,6 +482,29 @@ class TeeSoftDebugActivity : ComponentActivity() {
         } else {
             teeKeyboxPath
         }
+        val mainSwitchSummary = if (teeEnabled && teeTargetPackages.isNotEmpty()) {
+            pluralStringResource(
+                R.plurals.tee_soft_debug_enabled_with_apps,
+                teeTargetPackages.size,
+                teeTargetPackages.size,
+            )
+        } else {
+            stringResource(R.string.tee_soft_debug_summary)
+        }
+        val modeOptions = listOf(
+            SettingsSegmentOption(
+                value = MODE_PATCH,
+                label = stringResource(R.string.tee_soft_debug_mode_patch),
+            ),
+            SettingsSegmentOption(
+                value = MODE_AUTO,
+                label = stringResource(R.string.tee_soft_debug_mode_auto),
+            ),
+            SettingsSegmentOption(
+                value = MODE_GENERATE,
+                label = stringResource(R.string.tee_soft_debug_mode_generate),
+            ),
+        )
 
         FeatureSettingsScaffold(
             title = stringResource(R.string.tee_soft_debug_title),
@@ -478,27 +515,37 @@ class TeeSoftDebugActivity : ComponentActivity() {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
             ) {
+                item(key = "tee_master_switch") {
+                    SettingsMainSwitchCard(
+                        title = stringResource(R.string.tee_soft_debug_enable_title),
+                        summary = mainSwitchSummary,
+                        checked = teeEnabled,
+                        onCheckedChange = { enabled ->
+                            teeEnabled = enabled
+                            persistConfigToStore()
+                        },
+                        modifier = animateSettingsItem(),
+                    )
+                }
+
+                item(key = "tee_master_spacer") {
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+
                 item(key = "tee_main_controls") {
                     SettingsCardGroup(modifier = animateSettingsItem()) {
-                        SettingsSwitchItem(
-                            title = stringResource(R.string.tee_soft_debug_enable_title),
-                            summary = stringResource(R.string.tee_soft_debug_summary),
-                            checked = teeEnabled,
+                        SettingsSegmentedItem(
+                            title = stringResource(R.string.tee_soft_debug_mode_title),
+                            options = modeOptions,
+                            selectedValue = teeMode,
+                            enabled = teeEnabled,
                             position = SettingsCardPosition.First,
-                            onCheckedChange = { enabled ->
-                                teeEnabled = enabled
+                            onSelect = { mode ->
+                                teeMode = normalizeMode(mode)
                                 persistConfigToStore()
                             },
-                        )
-                        SettingsPreferenceItem(
-                            title = stringResource(R.string.tee_soft_debug_mode_title),
-                            summary = stringResource(modeLabelRes(teeMode)),
-                            enabled = teeEnabled,
-                            showChevron = true,
-                            position = SettingsCardPosition.Middle,
-                            onClick = { showModeDialog = true },
                         )
                         SettingsPreferenceItem(
                             title = stringResource(R.string.tee_soft_debug_keybox_path_title),
@@ -581,6 +628,21 @@ class TeeSoftDebugActivity : ComponentActivity() {
                                         )
                                     }
                                 },
+                                trailing = {
+                                    IconButton(
+                                        onClick = { pendingRemovePackage = app.packageName },
+                                        enabled = teeEnabled,
+                                        colors = IconButtonDefaults.iconButtonColors(
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        ),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                },
                                 onClick = { pendingRemovePackage = app.packageName },
                             )
                         }
@@ -589,67 +651,25 @@ class TeeSoftDebugActivity : ComponentActivity() {
             }
         }
 
-        if (showModeDialog) {
-            val modeOptions = listOf(
-                MODE_PATCH to R.string.tee_soft_debug_mode_patch,
-                MODE_AUTO to R.string.tee_soft_debug_mode_auto,
-                MODE_GENERATE to R.string.tee_soft_debug_mode_generate,
-            )
-            AlertDialog(
-                onDismissRequest = { showModeDialog = false },
-                title = { Text(stringResource(R.string.tee_soft_debug_mode_title)) },
-                text = {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        modeOptions.forEach { (value, labelRes) ->
-                            val selected = teeMode == value
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .selectable(
-                                        selected = selected,
-                                        role = Role.RadioButton,
-                                        onClick = {
-                                            teeMode = normalizeMode(value)
-                                            persistConfigToStore()
-                                            showModeDialog = false
-                                        },
-                                    )
-                                    .padding(vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(
-                                    selected = selected,
-                                    onClick = null,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    text = stringResource(labelRes),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showModeDialog = false }) {
-                        Text(stringResource(android.R.string.cancel))
-                    }
-                },
-            )
-        }
-
         pendingRemovePackage?.let { pkg ->
             AlertDialog(
                 onDismissRequest = { pendingRemovePackage = null },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = null,
+                    )
+                },
                 text = {
                     Text(stringResource(R.string.tee_soft_debug_remove_app_message, pkg))
                 },
                 confirmButton = {
-                    TextButton(
+                    FilledTonalButton(
                         onClick = {
                             pendingRemovePackage = null
                             removeTargetPackage(pkg)
                         },
+                        shapes = ButtonDefaults.shapes(),
                     ) {
                         Text(stringResource(android.R.string.ok))
                     }
@@ -665,57 +685,115 @@ class TeeSoftDebugActivity : ComponentActivity() {
 
     @Composable
     private fun TeeAppSelectionScreen(onBack: () -> Unit) {
+        val filteredApps = remember(selectableApps, appSearchQuery) {
+            val trimmed = appSearchQuery.trim()
+            if (trimmed.isEmpty()) {
+                selectableApps
+            } else {
+                selectableApps.filter { app ->
+                    app.appName.contains(trimmed, ignoreCase = true) ||
+                        app.packageName.contains(trimmed, ignoreCase = true)
+                }
+            }
+        }
+
         FeatureSettingsScaffold(
             title = stringResource(R.string.tee_soft_debug_choose_app),
             showBackButton = true,
             onBack = onBack,
-        ) { padding ->
-            if (loadingSelectableApps) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    SettingsLoadingIndicator()
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-                ) {
-                    itemsIndexed(
-                        items = selectableApps,
-                        key = { _, app -> "picker_app:${app.packageName}" },
-                    ) { index, app ->
-                        val checked = app.packageName in teeTargetPackages
-                        Box(
-                            modifier = animateSettingsItem(
-                                Modifier
-                                    .padding(horizontal = 16.dp)
-                                    .padding(bottom = if (index < selectableApps.lastIndex) 2.dp else 0.dp),
+            actions = {
+                if (teeTargetPackages.isNotEmpty()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.padding(end = 16.dp),
+                    ) {
+                        Text(
+                            text = teeTargetPackages.size.toString(),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
                             ),
-                        ) {
-                            SettingsCheckboxItem(
-                                title = app.appName,
-                                summary = app.packageName,
-                                checked = checked,
-                                position = cardPositionFor(index, selectableApps.size),
-                                icon = app.icon?.let { drawable ->
-                                    {
-                                        DrawableImage(
-                                            drawable = drawable,
-                                            contentDescription = app.appName,
-                                            size = 36.dp,
-                                        )
-                                    }
-                                },
-                                onCheckedChange = { isChecked ->
-                                    toggleTargetPackage(app.packageName, isChecked)
-                                },
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            },
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                SettingsSearchBar(
+                    query = appSearchQuery,
+                    onQueryChange = { appSearchQuery = it },
+                    placeholder = stringResource(R.string.tee_soft_debug_search_apps_hint),
+                    modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
+                )
+
+                if (loadingSelectableApps) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        SettingsLoadingIndicator()
+                    }
+                } else if (filteredApps.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(top = 8.dp),
+                    ) {
+                        SettingsCardGroup {
+                            SettingsPreferenceItem(
+                                title = stringResource(R.string.tee_soft_debug_search_apps_empty),
+                                enabled = false,
+                                position = SettingsCardPosition.Single,
                             )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(top = 2.dp, bottom = 28.dp),
+                    ) {
+                        itemsIndexed(
+                            items = filteredApps,
+                            key = { _, app -> "picker_app:${app.packageName}" },
+                        ) { index, app ->
+                            val checked = app.packageName in teeTargetPackages
+                            Box(
+                                modifier = animateSettingsItem(
+                                    Modifier
+                                        .padding(horizontal = 16.dp)
+                                        .padding(bottom = if (index < filteredApps.lastIndex) 2.dp else 0.dp),
+                                ),
+                            ) {
+                                SettingsCheckboxItem(
+                                    title = app.appName,
+                                    summary = app.packageName,
+                                    checked = checked,
+                                    position = cardPositionFor(index, filteredApps.size),
+                                    icon = app.icon?.let { drawable ->
+                                        {
+                                            DrawableImage(
+                                                drawable = drawable,
+                                                contentDescription = app.appName,
+                                                size = 36.dp,
+                                            )
+                                        }
+                                    },
+                                    onCheckedChange = { isChecked ->
+                                        toggleTargetPackage(app.packageName, isChecked)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -725,6 +803,7 @@ class TeeSoftDebugActivity : ComponentActivity() {
 
     companion object {
         private const val STATE_SHOW_APP_SELECTION = "show_app_selection"
+        private const val STATE_APP_SEARCH_QUERY = "app_search_query"
 
         const val STORE_DIR = "/data/system/avium/tee_soft_debug"
         const val CONFIG_FILE = "config.conf"

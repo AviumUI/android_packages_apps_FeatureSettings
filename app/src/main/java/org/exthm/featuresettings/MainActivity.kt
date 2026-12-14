@@ -24,7 +24,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,23 +43,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.exthm.featuresettings.ui.compose.FeatureSettingsScaffold
 import org.exthm.featuresettings.ui.compose.FeatureSettingsTheme
 import org.exthm.featuresettings.ui.compose.SettingsChevron
+import org.exthm.featuresettings.ui.compose.SettingsSectionHeader
 import org.exthm.featuresettings.ui.compose.animateSettingsItem
 import org.exthm.featuresettings.ui.settings.SettingsCategory
 import org.exthm.featuresettings.ui.support.SupportActivity
@@ -109,10 +117,17 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private enum class TileTone {
+    PRIMARY,
+    SECONDARY,
+    TERTIARY,
+}
+
 private data class HomeTileData(
     @StringRes val titleRes: Int,
     @StringRes val summaryRes: Int,
     @DrawableRes val iconRes: Int,
+    val tone: TileTone,
     val onClick: () -> Unit,
 )
 
@@ -127,36 +142,42 @@ private fun FeatureHomeScreen(
             titleRes = SettingsCategory.STATUS_BAR.titleRes,
             summaryRes = SettingsCategory.STATUS_BAR.summaryRes,
             iconRes = SettingsCategory.STATUS_BAR.iconRes,
+            tone = TileTone.PRIMARY,
             onClick = { onOpenCategory(SettingsCategory.STATUS_BAR) },
         ),
         HomeTileData(
             titleRes = SettingsCategory.SYSTEM.titleRes,
             summaryRes = SettingsCategory.SYSTEM.summaryRes,
             iconRes = SettingsCategory.SYSTEM.iconRes,
+            tone = TileTone.SECONDARY,
             onClick = { onOpenCategory(SettingsCategory.SYSTEM) },
         ),
         HomeTileData(
             titleRes = SettingsCategory.DESKTOP.titleRes,
             summaryRes = SettingsCategory.DESKTOP.summaryRes,
             iconRes = SettingsCategory.DESKTOP.iconRes,
+            tone = TileTone.TERTIARY,
             onClick = { onOpenCategory(SettingsCategory.DESKTOP) },
         ),
         HomeTileData(
             titleRes = SettingsCategory.LOCKSCREEN.titleRes,
             summaryRes = SettingsCategory.LOCKSCREEN.summaryRes,
             iconRes = SettingsCategory.LOCKSCREEN.iconRes,
+            tone = TileTone.PRIMARY,
             onClick = { onOpenCategory(SettingsCategory.LOCKSCREEN) },
         ),
         HomeTileData(
             titleRes = SettingsCategory.PRIVACY_SECURITY.titleRes,
             summaryRes = SettingsCategory.PRIVACY_SECURITY.summaryRes,
             iconRes = SettingsCategory.PRIVACY_SECURITY.iconRes,
+            tone = TileTone.SECONDARY,
             onClick = { onOpenCategory(SettingsCategory.PRIVACY_SECURITY) },
         ),
         HomeTileData(
             titleRes = R.string.support_title,
             summaryRes = R.string.support_tile_summary,
             iconRes = R.drawable.ic_flower,
+            tone = TileTone.TERTIARY,
             onClick = onOpenSupport,
         ),
     )
@@ -170,11 +191,17 @@ private fun FeatureHomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
         ) {
             item(key = "home_header") {
                 HomeHeaderCard(modifier = animateSettingsItem())
+            }
+
+            item(key = "home_categories_header") {
+                SettingsSectionHeader(
+                    title = stringResource(R.string.feature_categories_title),
+                    modifier = animateSettingsItem(),
+                )
             }
 
             val rows = tiles.chunked(2)
@@ -185,7 +212,8 @@ private fun FeatureHomeScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .height(IntrinsicSize.Max)
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = 16.dp)
+                                .padding(bottom = if (rowIndex < rows.lastIndex) 12.dp else 0.dp),
                         ),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -194,6 +222,7 @@ private fun FeatureHomeScreen(
                                 title = stringResource(tile.titleRes),
                                 summary = stringResource(tile.summaryRes),
                                 iconRes = tile.iconRes,
+                                badgeColor = tileBadgeColor(tile.tone),
                                 onClick = tile.onClick,
                                 modifier = Modifier
                                     .weight(1f)
@@ -211,56 +240,105 @@ private fun FeatureHomeScreen(
 }
 
 @Composable
+private fun tileBadgeColor(tone: TileTone): Color = when (tone) {
+    TileTone.PRIMARY -> MaterialTheme.colorScheme.primaryContainer
+    TileTone.SECONDARY -> MaterialTheme.colorScheme.secondaryContainer
+    TileTone.TERTIARY -> MaterialTheme.colorScheme.tertiaryContainer
+}
+
+@Composable
 private fun HomeHeaderCard(modifier: Modifier = Modifier) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceBright,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Image(
-                painter = painterResource(R.drawable.ic_features_page),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.width(200.dp),
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = stringResource(R.string.main_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = stringResource(R.string.main_ps),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                textAlign = TextAlign.Center,
-            )
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                modifier = Modifier.size(width = 84.dp, height = 120.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_features_page),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.main_hint),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.main_ps),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FeatureHomeTile(
     title: String,
     summary: String,
     @DrawableRes iconRes: Int,
+    badgeColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val cornerRadius by animateDpAsState(
+        targetValue = if (pressed) 16.dp else 24.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "homeTileCorner",
+    )
+
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp)),
         color = MaterialTheme.colorScheme.surfaceBright,
+        interactionSource = interactionSource,
         modifier = modifier,
     ) {
         Column(
@@ -274,9 +352,9 @@ private fun FeatureHomeTile(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(40.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = badgeColor,
+                    modifier = Modifier.size(44.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Image(
@@ -287,9 +365,17 @@ private fun FeatureHomeTile(
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                SettingsChevron(modifier = Modifier.size(20.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        SettingsChevron(modifier = Modifier.size(18.dp))
+                    }
+                }
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = title,

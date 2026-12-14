@@ -33,11 +33,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -50,6 +58,8 @@ import org.exthm.featuresettings.ui.compose.SettingsCardGroup
 import org.exthm.featuresettings.ui.compose.SettingsCardPosition
 import org.exthm.featuresettings.ui.compose.SettingsPreferenceItem
 import org.exthm.featuresettings.ui.compose.SettingsSectionHeader
+import org.exthm.featuresettings.ui.compose.SettingsSegmentOption
+import org.exthm.featuresettings.ui.compose.SettingsSegmentedItem
 import org.exthm.featuresettings.ui.compose.SettingsSwitchItem
 import org.exthm.featuresettings.ui.compose.animateSettingsItem
 import org.exthm.featuresettings.ui.compose.cardPositionFor
@@ -68,6 +78,17 @@ class CategoryActivity : ComponentActivity() {
         val enabled: Boolean,
     )
 
+    private enum class PromptControlTarget {
+        LAUNCH,
+        CLIPBOARD,
+    }
+
+    private data class PromptControlOption(
+        val level: Int,
+        @StringRes val labelRes: Int,
+        @StringRes val summaryRes: Int,
+    )
+
     private lateinit var category: SettingsCategory
     private val ioWorker = Executors.newSingleThreadExecutor()
 
@@ -77,6 +98,7 @@ class CategoryActivity : ComponentActivity() {
     private var privacyIndicatorShowSystemApps by mutableStateOf(false)
     private var statusBarLyric by mutableStateOf(false)
     private var showMediaSquiggleAnimation by mutableStateOf(true)
+    private var appVolumeShowPercentage by mutableStateOf(false)
 
     // Desktop
     private var launcherBlur by mutableStateOf(false)
@@ -99,6 +121,8 @@ class CategoryActivity : ComponentActivity() {
     private var forceScreenshot by mutableStateOf(false)
     private var mistouchPrevention by mutableStateOf(true)
     private var gmsEnabled by mutableStateOf(false)
+    private var launchPromptControlLevel by mutableIntStateOf(PROMPT_CONTROL_DEFAULT)
+    private var clipboardPromptControlLevel by mutableIntStateOf(PROMPT_CONTROL_DEFAULT)
     private var profileImeItems by mutableStateOf<List<ProfileImeState>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -158,6 +182,13 @@ class CategoryActivity : ComponentActivity() {
         statusBarLyric = getLyricEnabled()
         showMediaSquiggleAnimation =
             Settings.Secure.getInt(contentResolver, SHOW_MEDIA_SQUIGGLE_ANIMATION_KEY, 1) == 1
+        appVolumeShowPercentage =
+            Settings.System.getIntForUser(
+                contentResolver,
+                APP_VOLUME_SHOW_PERCENTAGE_KEY,
+                0,
+                UserHandle.USER_CURRENT,
+            ) == 1
     }
 
     private fun loadDesktopState() {
@@ -182,8 +213,90 @@ class CategoryActivity : ComponentActivity() {
         mistouchPrevention =
             Settings.Secure.getInt(contentResolver, MISTOUCH_PREVENTION_KEY, 1) == 1
         gmsEnabled = Settings.Secure.getInt(contentResolver, GMS_ENABLED_KEY, 0) == 1
+        launchPromptControlLevel = normalizePromptControlLevel(
+            Settings.Secure.getInt(
+                contentResolver,
+                AVIUM_LAUNCH_PROMPT_LEVEL_KEY,
+                PROMPT_CONTROL_DEFAULT,
+            ),
+        )
+        clipboardPromptControlLevel = normalizePromptControlLevel(
+            Settings.Secure.getInt(
+                contentResolver,
+                AVIUM_CLIPBOARD_PROMPT_LEVEL_KEY,
+                PROMPT_CONTROL_DEFAULT,
+            ),
+        )
         loadProfileImeState()
     }
+
+    private fun normalizePromptControlLevel(raw: Int): Int = when (raw) {
+        PROMPT_CONTROL_MINIMAL, PROMPT_CONTROL_STANDARD, PROMPT_CONTROL_FULL -> raw
+        else -> PROMPT_CONTROL_DEFAULT
+    }
+
+    private fun updatePromptControlLevel(target: PromptControlTarget, level: Int) {
+        val normalized = normalizePromptControlLevel(level)
+        val key = when (target) {
+            PromptControlTarget.LAUNCH -> AVIUM_LAUNCH_PROMPT_LEVEL_KEY
+            PromptControlTarget.CLIPBOARD -> AVIUM_CLIPBOARD_PROMPT_LEVEL_KEY
+        }
+        val saved = Settings.Secure.putInt(contentResolver, key, normalized)
+        if (saved) {
+            when (target) {
+                PromptControlTarget.LAUNCH -> launchPromptControlLevel = normalized
+                PromptControlTarget.CLIPBOARD -> clipboardPromptControlLevel = normalized
+            }
+        }
+    }
+
+    private fun promptControlOptions(target: PromptControlTarget): List<PromptControlOption> =
+        when (target) {
+            PromptControlTarget.LAUNCH -> listOf(
+                PromptControlOption(
+                    level = PROMPT_CONTROL_MINIMAL,
+                    labelRes = R.string.permission_prompt_level_minimal,
+                    summaryRes = R.string.launch_prompt_level_minimal_summary,
+                ),
+                PromptControlOption(
+                    level = PROMPT_CONTROL_STANDARD,
+                    labelRes = R.string.permission_prompt_level_standard,
+                    summaryRes = R.string.launch_prompt_level_standard_summary,
+                ),
+                PromptControlOption(
+                    level = PROMPT_CONTROL_FULL,
+                    labelRes = R.string.permission_prompt_level_full,
+                    summaryRes = R.string.launch_prompt_level_full_summary,
+                ),
+            )
+            PromptControlTarget.CLIPBOARD -> listOf(
+                PromptControlOption(
+                    level = PROMPT_CONTROL_MINIMAL,
+                    labelRes = R.string.permission_prompt_level_minimal,
+                    summaryRes = R.string.clipboard_prompt_level_minimal_summary,
+                ),
+                PromptControlOption(
+                    level = PROMPT_CONTROL_STANDARD,
+                    labelRes = R.string.permission_prompt_level_standard,
+                    summaryRes = R.string.clipboard_prompt_level_standard_summary,
+                ),
+                PromptControlOption(
+                    level = PROMPT_CONTROL_FULL,
+                    labelRes = R.string.permission_prompt_level_full,
+                    summaryRes = R.string.clipboard_prompt_level_full_summary,
+                ),
+            )
+        }
+
+    @Composable
+    private fun promptSegmentOptions(target: PromptControlTarget): List<SettingsSegmentOption<Int>> =
+        promptControlOptions(target).map { option ->
+            SettingsSegmentOption(
+                value = option.level,
+                label = stringResource(option.labelRes),
+                summary = stringResource(option.summaryRes),
+            )
+        }
 
     private fun loadProfileImeState() {
         val users = getSystemService(UserManager::class.java) ?: return
@@ -425,6 +538,7 @@ class CategoryActivity : ComponentActivity() {
         force6GhzHotspot = enabled
     }
 
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     private fun CategoryScreen(
         category: SettingsCategory,
@@ -447,10 +561,19 @@ class CategoryActivity : ComponentActivity() {
         if (showFakeBlLockedDialog) {
             AlertDialog(
                 onDismissRequest = { showFakeBlLockedDialog = false },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                    )
+                },
                 title = { Text(stringResource(R.string.fake_bl_unlock_locked_title)) },
                 text = { Text(stringResource(R.string.fake_bl_unlock_locked_message)) },
                 confirmButton = {
-                    TextButton(onClick = { showFakeBlLockedDialog = false }) {
+                    FilledTonalButton(
+                        onClick = { showFakeBlLockedDialog = false },
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
                         Text(stringResource(android.R.string.ok))
                     }
                 },
@@ -460,13 +583,20 @@ class CategoryActivity : ComponentActivity() {
         if (showRebootDialog) {
             AlertDialog(
                 onDismissRequest = { showRebootDialog = false },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = null,
+                    )
+                },
                 text = { Text(stringResource(R.string.fake_bl_unlock_reboot_message)) },
                 confirmButton = {
-                    TextButton(
+                    FilledTonalButton(
                         onClick = {
                             showRebootDialog = false
                             runCatching { startActivity(Intent(Intent.ACTION_REBOOT)) }
                         },
+                        shapes = ButtonDefaults.shapes(),
                     ) {
                         Text(stringResource(R.string.reboot_dialog_reboot_now))
                     }
@@ -486,11 +616,12 @@ class CategoryActivity : ComponentActivity() {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
         ) {
             item(key = "header_statusbar") {
                 SettingsSectionHeader(
                     title = stringResource(R.string.statusbar_settings_title),
+                    isFirst = true,
                     modifier = animateSettingsItem(),
                 )
             }
@@ -572,6 +703,32 @@ class CategoryActivity : ComponentActivity() {
                     )
                 }
             }
+
+            item(key = "header_volume") {
+                SettingsSectionHeader(
+                    title = stringResource(R.string.volume_panel_settings_title),
+                    modifier = animateSettingsItem(),
+                )
+            }
+            item(key = "group_volume") {
+                SettingsCardGroup(modifier = animateSettingsItem()) {
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.app_volume_show_percentage_title),
+                        summary = stringResource(R.string.app_volume_show_percentage_summary),
+                        checked = appVolumeShowPercentage,
+                        position = SettingsCardPosition.Single,
+                        onCheckedChange = { enabled ->
+                            Settings.System.putIntForUser(
+                                contentResolver,
+                                APP_VOLUME_SHOW_PERCENTAGE_KEY,
+                                if (enabled) 1 else 0,
+                                UserHandle.USER_CURRENT,
+                            )
+                            appVolumeShowPercentage = enabled
+                        },
+                    )
+                }
+            }
         }
     }
 
@@ -581,7 +738,7 @@ class CategoryActivity : ComponentActivity() {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
         ) {
             item(key = "group_desktop") {
                 SettingsCardGroup(modifier = animateSettingsItem()) {
@@ -615,7 +772,7 @@ class CategoryActivity : ComponentActivity() {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "group_music_lockscreen") {
@@ -700,15 +857,19 @@ class CategoryActivity : ComponentActivity() {
 
     @Composable
     private fun SystemContent(padding: PaddingValues) {
+        val launchOptions = promptSegmentOptions(PromptControlTarget.LAUNCH)
+        val clipboardOptions = promptSegmentOptions(PromptControlTarget.CLIPBOARD)
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
         ) {
             item(key = "header_spoof") {
                 SettingsSectionHeader(
                     title = stringResource(R.string.system_group_spoof),
+                    isFirst = true,
                     modifier = animateSettingsItem(),
                 )
             }
@@ -844,6 +1005,35 @@ class CategoryActivity : ComponentActivity() {
                 }
             }
 
+            item(key = "header_permission_prompt") {
+                SettingsSectionHeader(
+                    title = stringResource(R.string.system_group_permission_prompt),
+                    modifier = animateSettingsItem(),
+                )
+            }
+            item(key = "group_permission_prompt") {
+                SettingsCardGroup(modifier = animateSettingsItem()) {
+                    SettingsSegmentedItem(
+                        title = stringResource(R.string.launch_prompt_control_title),
+                        options = launchOptions,
+                        selectedValue = launchPromptControlLevel,
+                        position = SettingsCardPosition.First,
+                        onSelect = { level ->
+                            updatePromptControlLevel(PromptControlTarget.LAUNCH, level)
+                        },
+                    )
+                    SettingsSegmentedItem(
+                        title = stringResource(R.string.clipboard_prompt_control_title),
+                        options = clipboardOptions,
+                        selectedValue = clipboardPromptControlLevel,
+                        position = SettingsCardPosition.Last,
+                        onSelect = { level ->
+                            updatePromptControlLevel(PromptControlTarget.CLIPBOARD, level)
+                        },
+                    )
+                }
+            }
+
             if (profileImeItems.isNotEmpty()) {
                 item(key = "header_profile_ime") {
                     SettingsSectionHeader(
@@ -884,6 +1074,7 @@ class CategoryActivity : ComponentActivity() {
         private const val STATUSBAR_NOTIF_COUNT_KEY = "statusbar_notif_count"
         private const val PRIVACY_INDICATOR_SHOW_SYSTEM_APPS_KEY =
             "privacy_indicator_show_system_apps"
+        private const val APP_VOLUME_SHOW_PERCENTAGE_KEY = "app_volume_show_percentage"
         private const val LYRIC_ENABLED_VALUE = "1"
         private const val LYRIC_DISABLED_VALUE = "0"
 
@@ -916,6 +1107,14 @@ class CategoryActivity : ComponentActivity() {
 
         // System -> GMS
         private const val GMS_ENABLED_KEY = "gms_enabled"
+
+        // System -> Permission Prompts
+        private const val AVIUM_LAUNCH_PROMPT_LEVEL_KEY = "avium_permission_launch_prompt_level"
+        private const val AVIUM_CLIPBOARD_PROMPT_LEVEL_KEY = "avium_permission_clipboard_prompt_level"
+        private const val PROMPT_CONTROL_MINIMAL = 0
+        private const val PROMPT_CONTROL_STANDARD = 1
+        private const val PROMPT_CONTROL_FULL = 2
+        private const val PROMPT_CONTROL_DEFAULT = PROMPT_CONTROL_STANDARD
 
         // System -> Profile IME
         private const val AVIUM_USE_PARENT_IME_KEY = "avium_use_parent_ime"
