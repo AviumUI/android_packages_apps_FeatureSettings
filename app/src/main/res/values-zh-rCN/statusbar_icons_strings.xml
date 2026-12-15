@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="status_bar_icons_title">状态栏图标管理</string>
+    <string name="status_bar_icons_summary">自定义状态栏中显示的系统图标</string>
+    <string name="status_bar_icons_category_connectivity">网络与连接</string>
+    <string name="status_bar_icons_category_system">系统与状态</string>
+    <string name="status_bar_icons_reset">显示全部图标</string>
+    <string name="status_bar_icons_reset_summary">恢复默认状态栏图标显示</string>
+
+    <string name="sb_icon_wifi">Wi-Fi</string>
+    <string name="sb_icon_mobile">移动网络</string>
+    <string name="sb_icon_airplane">飞行模式</string>
+    <string name="sb_icon_hotspot">个人热点</string>
+    <string name="sb_icon_bluetooth">蓝牙</string>
+    <string name="sb_icon_nfc">NFC</string>
+    <string name="sb_icon_vpn">VPN</string>
+    <string name="sb_icon_data_saver">流量节省程序</string>
+    <string name="sb_icon_ethernet">以太网</string>
+    <string name="sb_icon_call_strength">通话信号</string>
+
+    <string name="sb_icon_clock">时钟</string>
+    <string name="sb_icon_battery">电池</string>
+    <string name="sb_icon_alarm">闹钟</string>
+    <string name="sb_icon_zen">勿扰模式</string>
+    <string name="sb_icon_volume">音量与静音</string>
+    <string name="sb_icon_location">位置信息</string>
+    <string name="sb_icon_rotate">自动旋转</string>
+    <string name="sb_icon_headset">耳机</string>
+    <string name="sb_icon_cast">投屏</string>
+    <string name="sb_icon_managed_profile">工作资料</string>
+</resources>

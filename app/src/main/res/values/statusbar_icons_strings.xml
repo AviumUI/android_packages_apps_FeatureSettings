@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="status_bar_icons_title">Status bar icons</string>
+    <string name="status_bar_icons_summary">Choose which icons appear in the status bar</string>
+    <string name="status_bar_icons_category_connectivity">Network &amp; connectivity</string>
+    <string name="status_bar_icons_category_system">System &amp; status</string>
+    <string name="status_bar_icons_reset">Show all icons</string>
+    <string name="status_bar_icons_reset_summary">Restore default status bar icon visibility</string>
+
+    <string name="sb_icon_wifi">Wi-Fi</string>
+    <string name="sb_icon_mobile">Mobile data</string>
+    <string name="sb_icon_airplane">Airplane mode</string>
+    <string name="sb_icon_hotspot">Hotspot</string>
+    <string name="sb_icon_bluetooth">Bluetooth</string>
+    <string name="sb_icon_nfc">NFC</string>
+    <string name="sb_icon_vpn">VPN</string>
+    <string name="sb_icon_data_saver">Data saver</string>
+    <string name="sb_icon_ethernet">Ethernet</string>
+    <string name="sb_icon_call_strength">Call strength</string>
+
+    <string name="sb_icon_clock">Clock</string>
+    <string name="sb_icon_battery">Battery</string>
+    <string name="sb_icon_alarm">Alarm</string>
+    <string name="sb_icon_zen">Do Not Disturb</string>
+    <string name="sb_icon_volume">Volume / silent</string>
+    <string name="sb_icon_location">Location</string>
+    <string name="sb_icon_rotate">Auto-rotate</string>
+    <string name="sb_icon_headset">Headset</string>
+    <string name="sb_icon_cast">Cast</string>
+    <string name="sb_icon_managed_profile">Work profile</string>
+</resources>
