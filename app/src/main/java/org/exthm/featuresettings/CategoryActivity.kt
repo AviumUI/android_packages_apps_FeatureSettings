@@ -55,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.exthm.featuresettings.tee.TeeSoftDebugActivity
+import org.exthm.featuresettings.ui.statusbar.StatusBarIconsActivity
 import org.exthm.featuresettings.ui.compose.FeatureSettingsScaffold
 import org.exthm.featuresettings.ui.compose.FeatureSettingsTheme
 import org.exthm.featuresettings.ui.compose.SettingsCardGroup
@@ -713,8 +714,19 @@ class CategoryActivity : ComponentActivity() {
                         title = stringResource(R.string.status_bar_lyric_title),
                         summary = stringResource(R.string.status_bar_lyric_summary),
                         checked = statusBarLyric,
-                        position = SettingsCardPosition.Last,
+                        position = SettingsCardPosition.Middle,
                         onCheckedChange = { enabled -> setLyricEnabled(enabled) },
+                    )
+                    SettingsPreferenceItem(
+                        title = stringResource(R.string.status_bar_icons_title),
+                        summary = stringResource(R.string.status_bar_icons_summary),
+                        position = SettingsCardPosition.Last,
+                        showChevron = true,
+                        onClick = {
+                            startActivity(
+                                Intent(this@CategoryActivity, StatusBarIconsActivity::class.java),
+                            )
+                        },
                     )
                 }
             }

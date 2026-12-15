@@ -45,6 +45,14 @@
         </activity>
 
         <activity
+            android:name=".ui.statusbar.StatusBarIconsActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS"
+            android:label="@string/status_bar_icons_title"
+            android:theme="@style/Theme.FeatureSettings" />
+
+        <activity
             android:name=".CategoryActivity"
             android:enableOnBackInvokedCallback="true"
             android:exported="false"
