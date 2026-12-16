@@ -100,4 +100,8 @@
     <string name="clipboard_prompt_level_minimal_summary">僅於使用時允許、不允許</string>
     <string name="clipboard_prompt_level_standard_summary">僅於使用時允許、僅限這段時間、不允許</string>
     <string name="clipboard_prompt_level_full_summary">一律允許、僅於使用時允許、僅限這段時間、不允許、一律拒絕</string>
+    <string name="mistouch_auto_sleep_title">遮擋逾時自動熄屏</string>
+    <string name="mistouch_auto_sleep_summary">防誤觸介面持續顯示 3 秒後自動熄屏，減少口袋誤喚醒耗電</string>
+    <string name="unlocked_smart_mistouch_title">解鎖後智能防誤觸</string>
+    <string name="unlocked_smart_mistouch_summary">結合前台遊戲/全螢幕狀態、多指時序與邊緣接觸特徵算法，防止遊戲、全螢幕影片與曲面螢幕握持誤觸</string>
 </resources>

@@ -82,8 +82,12 @@
 
     <!-- System -> Mistouch Prevention -->
     <string name="system_group_mistouch">Mistouch Prevention</string>
-    <string name="mistouch_prevention_title">Mistouch Prevention</string>
-    <string name="mistouch_prevention_summary">Prevent accidental touch when screen is covered</string>
+    <string name="mistouch_prevention_title">Lockscreen pocket mistouch</string>
+    <string name="mistouch_prevention_summary">Prevent accidental touch when the top sensor is covered on lock screen</string>
+    <string name="mistouch_auto_sleep_title">Auto sleep when covered</string>
+    <string name="mistouch_auto_sleep_summary">Automatically turn off the screen after 3 seconds if it stays covered in pocket</string>
+    <string name="unlocked_smart_mistouch_title">Smart unlocked mistouch guard</string>
+    <string name="unlocked_smart_mistouch_summary">Use app state, multi-touch cadence, and edge contact analysis to prevent mistouches in games, fullscreen videos, and curved-edge grip</string>
 
     <!-- GMS -->
     <string name="system_group_gms">Google Services</string>

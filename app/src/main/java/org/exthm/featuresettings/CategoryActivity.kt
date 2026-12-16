@@ -121,6 +121,8 @@ class CategoryActivity : ComponentActivity() {
     private var force6GhzHotspot by mutableStateOf(false)
     private var forceScreenshot by mutableStateOf(false)
     private var mistouchPrevention by mutableStateOf(true)
+    private var mistouchAutoSleep by mutableStateOf(true)
+    private var unlockedSmartMistouch by mutableStateOf(false)
     private var gmsEnabled by mutableStateOf(false)
     private var launchPromptControlLevel by mutableIntStateOf(PROMPT_CONTROL_DEFAULT)
     private var clipboardPromptControlLevel by mutableIntStateOf(PROMPT_CONTROL_DEFAULT)
@@ -207,6 +209,10 @@ class CategoryActivity : ComponentActivity() {
         forceScreenshot = SystemPropertiesHelper.getBoolean(FORCE_SCREENSHOT_KEY, false)
         mistouchPrevention =
             Settings.Secure.getInt(contentResolver, MISTOUCH_PREVENTION_KEY, 1) == 1
+        mistouchAutoSleep =
+            Settings.Secure.getInt(contentResolver, MISTOUCH_AUTO_SLEEP_KEY, 1) == 1
+        unlockedSmartMistouch =
+            Settings.Secure.getInt(contentResolver, UNLOCKED_SMART_MISTOUCH_KEY, 0) == 1
         gmsEnabled = Settings.Secure.getInt(contentResolver, GMS_ENABLED_KEY, 0) == 1
         launchPromptControlLevel = normalizePromptControlLevel(
             Settings.Secure.getInt(
@@ -969,7 +975,7 @@ class CategoryActivity : ComponentActivity() {
                         title = stringResource(R.string.mistouch_prevention_title),
                         summary = stringResource(R.string.mistouch_prevention_summary),
                         checked = mistouchPrevention,
-                        position = SettingsCardPosition.Single,
+                        position = SettingsCardPosition.First,
                         onCheckedChange = { enabled ->
                             Settings.Secure.putInt(
                                 contentResolver,
@@ -977,6 +983,36 @@ class CategoryActivity : ComponentActivity() {
                                 if (enabled) 1 else 0,
                             )
                             mistouchPrevention = enabled
+                        },
+                    )
+                    if (mistouchPrevention) {
+                        SettingsSwitchItem(
+                            title = stringResource(R.string.mistouch_auto_sleep_title),
+                            summary = stringResource(R.string.mistouch_auto_sleep_summary),
+                            checked = mistouchAutoSleep,
+                            position = SettingsCardPosition.Middle,
+                            onCheckedChange = { enabled ->
+                                Settings.Secure.putInt(
+                                    contentResolver,
+                                    MISTOUCH_AUTO_SLEEP_KEY,
+                                    if (enabled) 1 else 0,
+                                )
+                                mistouchAutoSleep = enabled
+                            },
+                        )
+                    }
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.unlocked_smart_mistouch_title),
+                        summary = stringResource(R.string.unlocked_smart_mistouch_summary),
+                        checked = unlockedSmartMistouch,
+                        position = SettingsCardPosition.Last,
+                        onCheckedChange = { enabled ->
+                            Settings.Secure.putInt(
+                                contentResolver,
+                                UNLOCKED_SMART_MISTOUCH_KEY,
+                                if (enabled) 1 else 0,
+                            )
+                            unlockedSmartMistouch = enabled
                         },
                     )
                 }
@@ -1127,6 +1163,8 @@ class CategoryActivity : ComponentActivity() {
 
         // System -> Mistouch Prevention
         private const val MISTOUCH_PREVENTION_KEY = "nt_mistouch_prevention_enable"
+        private const val MISTOUCH_AUTO_SLEEP_KEY = "nt_mistouch_auto_sleep_enable"
+        private const val UNLOCKED_SMART_MISTOUCH_KEY = "avium_unlocked_smart_mistouch"
 
         // System -> GMS
         private const val GMS_ENABLED_KEY = "gms_enabled"

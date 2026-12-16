@@ -71,8 +71,12 @@
     <string name="system_group_spoof">伪装</string>
     <string name="vbmeta_update_title">生成 vbmeta digest</string>
     <string name="system_group_mistouch">误触防护</string>
-    <string name="mistouch_prevention_title">误触防护</string>
-    <string name="mistouch_prevention_summary">当屏幕被遮挡时防止误触操作</string>
+    <string name="mistouch_prevention_title">锁屏口袋防误触（普通）</string>
+    <string name="mistouch_prevention_summary">锁屏亮屏时若顶部传感器被遮挡，防止口袋内误触</string>
+    <string name="mistouch_auto_sleep_title">遮挡超时自动熄屏</string>
+    <string name="mistouch_auto_sleep_summary">防误触界面持续显示 3 秒后自动熄屏，减少口袋误唤醒耗电</string>
+    <string name="unlocked_smart_mistouch_title">解锁后智能防误触</string>
+    <string name="unlocked_smart_mistouch_summary">结合前台游戏/全屏状态、多指时序与边缘接触特征算法，防止游戏、全屏视频与曲面屏握持误触</string>
 
     <string name="system_group_gms">谷歌服务</string>
     <string name="gms_enabled_title">启用GMS服务</string>
