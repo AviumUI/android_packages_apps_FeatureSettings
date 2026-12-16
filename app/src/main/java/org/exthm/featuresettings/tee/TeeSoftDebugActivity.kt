@@ -79,6 +79,7 @@ import org.exthm.featuresettings.ui.compose.cardPositionFor
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class TeeSoftDebugActivity : ComponentActivity() {
 
@@ -98,6 +99,8 @@ class TeeSoftDebugActivity : ComponentActivity() {
 
     private val ioWorker = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var configMutationGeneration = 0L
+    private var skipNextResumeReload = false
     private var appPickerGeneration = 0
     private var targetAppsGeneration = 0
     private var destroyed = false
@@ -129,11 +132,14 @@ class TeeSoftDebugActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         title = getString(R.string.tee_soft_debug_title)
 
-        loadConfigFromStore()
-        refreshTargetAppEntries()
-        if (savedInstanceState?.getBoolean(STATE_SHOW_APP_SELECTION, false) == true) {
-            openAppSelection()
+        val restoreAppSelection =
+            savedInstanceState?.getBoolean(STATE_SHOW_APP_SELECTION, false) == true
+        showAppSelection = restoreAppSelection
+        if (restoreAppSelection) {
+            loadingSelectableApps = true
         }
+        skipNextResumeReload = true
+        reloadConfigFromStoreAsync(loadAppPickerAfter = restoreAppSelection)
 
         setContent {
             FeatureSettingsTheme {
@@ -149,20 +155,12 @@ class TeeSoftDebugActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (skipNextResumeReload) {
+            skipNextResumeReload = false
+            return
+        }
         if (!showAppSelection) {
-            ioWorker.execute {
-                val snapshot = readConfigSnapshot()
-                val entries = resolveTargetAppEntries(snapshot.targetPackages)
-                mainHandler.post {
-                    if (destroyed || showAppSelection) return@post
-                    teeEnabled = snapshot.enabled
-                    teeMode = snapshot.mode
-                    teeKeyboxPath = snapshot.keyboxPath
-                    teeShowSystemApps = snapshot.showSystemApps
-                    teeTargetPackages = snapshot.targetPackages
-                    targetAppEntries = entries
-                }
-            }
+            reloadConfigFromStoreAsync()
         }
     }
 
@@ -170,6 +168,41 @@ class TeeSoftDebugActivity : ComponentActivity() {
         destroyed = true
         ioWorker.shutdown()
         super.onDestroy()
+    }
+
+    private fun runOnIo(block: () -> Unit) {
+        if (destroyed || ioWorker.isShutdown) return
+        try {
+            ioWorker.execute(block)
+        } catch (_: RejectedExecutionException) {
+        }
+    }
+
+    private fun markConfigMutated() {
+        configMutationGeneration++
+    }
+
+    private fun reloadConfigFromStoreAsync(loadAppPickerAfter: Boolean = false) {
+        val generation = configMutationGeneration
+        runOnIo {
+            val snapshot = readConfigSnapshot()
+            val entries = resolveTargetAppEntries(snapshot.targetPackages)
+            mainHandler.post {
+                if (destroyed) return@post
+                if (generation != configMutationGeneration) return@post
+                if (!loadAppPickerAfter && showAppSelection) return@post
+                teeEnabled = snapshot.enabled
+                teeMode = snapshot.mode
+                teeKeyboxPath = snapshot.keyboxPath
+                teeShowSystemApps = snapshot.showSystemApps
+                teeTargetPackages = snapshot.targetPackages
+                targetAppsGeneration++
+                targetAppEntries = entries
+                if (loadAppPickerAfter && showAppSelection) {
+                    loadSelectableApps()
+                }
+            }
+        }
     }
 
     private fun currentSnapshot(): ConfigSnapshot = ConfigSnapshot(
@@ -225,17 +258,8 @@ class TeeSoftDebugActivity : ComponentActivity() {
         )
     }
 
-    private fun loadConfigFromStore() {
-        val snapshot = readConfigSnapshot()
-        teeEnabled = snapshot.enabled
-        teeMode = snapshot.mode
-        teeKeyboxPath = snapshot.keyboxPath
-        teeShowSystemApps = snapshot.showSystemApps
-        teeTargetPackages = snapshot.targetPackages
-    }
-
     private fun persistConfigToStore(snapshot: ConfigSnapshot = currentSnapshot()) {
-        ioWorker.execute {
+        runOnIo {
             try {
                 val dir = File(STORE_DIR)
                 if (!dir.exists()) {
@@ -294,54 +318,91 @@ class TeeSoftDebugActivity : ComponentActivity() {
             e.printStackTrace()
         }
 
-        try {
-            val content = contentResolver.openInputStream(uri)?.use {
-                it.readBytes().toString(Charsets.UTF_8)
-            } ?: ""
-
-            if (content.isEmpty()) {
+        markConfigMutated()
+        val appContext = applicationContext
+        runOnIo {
+            val copiedPath = copyKeyboxToStore(appContext, uri)
+            mainHandler.post {
+                if (destroyed) return@post
+                if (copiedPath == null) {
+                    Toast.makeText(
+                        this,
+                        R.string.tee_soft_debug_keybox_pick_failed,
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    return@post
+                }
+                markConfigMutated()
+                teeKeyboxPath = copiedPath
+                persistConfigToStore()
                 Toast.makeText(
                     this,
-                    R.string.tee_soft_debug_keybox_pick_failed,
+                    getString(R.string.tee_soft_debug_keybox_pick_success, copiedPath),
                     Toast.LENGTH_LONG,
                 ).show()
-                return
             }
+        }
+    }
 
+    private fun copyKeyboxToStore(context: Context, uri: Uri): String? {
+        var tempFile: File? = null
+        return try {
             val targetDir = File(STORE_DIR)
             if (!targetDir.exists() && !targetDir.mkdirs()) {
-                Toast.makeText(
-                    this,
-                    R.string.tee_soft_debug_keybox_pick_failed,
-                    Toast.LENGTH_LONG,
-                ).show()
-                return
+                return null
             }
             targetDir.setReadable(true, false)
             targetDir.setWritable(true, true)
             targetDir.setExecutable(true, false)
 
-            val target = File(targetDir, KEYBOX_FILE)
-            contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(target).use { output -> input.copyTo(output) }
+            val candidate = File(targetDir, "$KEYBOX_FILE.tmp")
+            tempFile = candidate
+            var totalBytes = 0L
+            var exceededLimit = false
+
+            val opened = context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(candidate).use { output ->
+                    val buffer = ByteArray(COPY_BUFFER_SIZE)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        totalBytes += read
+                        if (totalBytes > MAX_KEYBOX_BYTES) {
+                            exceededLimit = true
+                            break
+                        }
+                        if (read > 0) {
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                    output.flush()
+                }
+                true
+            } ?: false
+
+            if (!opened || totalBytes <= 0L || exceededLimit) {
+                candidate.delete()
+                return null
             }
+
+            val target = File(targetDir, KEYBOX_FILE)
+            if (!candidate.renameTo(target)) {
+                if (target.exists()) {
+                    target.delete()
+                }
+                if (!candidate.renameTo(target)) {
+                    candidate.delete()
+                    return null
+                }
+            }
+            tempFile = null
             target.setReadable(true, false)
             target.setWritable(true, true)
-
-            teeKeyboxPath = target.absolutePath
-            persistConfigToStore()
-            Toast.makeText(
-                this,
-                getString(R.string.tee_soft_debug_keybox_pick_success, teeKeyboxPath),
-                Toast.LENGTH_LONG,
-            ).show()
+            target.absolutePath
         } catch (e: Exception) {
             e.printStackTrace()
-            Toast.makeText(
-                this,
-                R.string.tee_soft_debug_keybox_pick_failed,
-                Toast.LENGTH_LONG,
-            ).show()
+            tempFile?.delete()
+            null
         }
     }
 
@@ -368,7 +429,7 @@ class TeeSoftDebugActivity : ComponentActivity() {
     private fun refreshTargetAppEntries() {
         val packages = teeTargetPackages
         val generation = ++targetAppsGeneration
-        ioWorker.execute {
+        runOnIo {
             val entries = resolveTargetAppEntries(packages)
             mainHandler.post {
                 if (!destroyed && targetAppsGeneration == generation) {
@@ -394,7 +455,7 @@ class TeeSoftDebugActivity : ComponentActivity() {
         loadingSelectableApps = true
         val pm = packageManager
 
-        ioWorker.execute {
+        runOnIo {
             val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
                 addCategory(Intent.CATEGORY_LAUNCHER)
             }
@@ -430,11 +491,14 @@ class TeeSoftDebugActivity : ComponentActivity() {
             teeTargetPackages - packageName
         }
         if (updated == teeTargetPackages) return
+        markConfigMutated()
         teeTargetPackages = updated
         persistConfigToStore()
     }
 
     private fun removeTargetPackage(packageName: String) {
+        if (packageName !in teeTargetPackages) return
+        markConfigMutated()
         teeTargetPackages = teeTargetPackages - packageName
         persistConfigToStore()
         refreshTargetAppEntries()
@@ -488,6 +552,7 @@ class TeeSoftDebugActivity : ComponentActivity() {
                             checked = teeEnabled,
                             position = SettingsCardPosition.First,
                             onCheckedChange = { enabled ->
+                                markConfigMutated()
                                 teeEnabled = enabled
                                 persistConfigToStore()
                             },
@@ -527,6 +592,7 @@ class TeeSoftDebugActivity : ComponentActivity() {
                             enabled = teeEnabled,
                             position = SettingsCardPosition.First,
                             onCheckedChange = { showSystem ->
+                                markConfigMutated()
                                 teeShowSystemApps = showSystem
                                 persistConfigToStore()
                             },
@@ -725,6 +791,9 @@ class TeeSoftDebugActivity : ComponentActivity() {
 
     companion object {
         private const val STATE_SHOW_APP_SELECTION = "show_app_selection"
+
+        private const val COPY_BUFFER_SIZE = 8 * 1024
+        private const val MAX_KEYBOX_BYTES = 1024L * 1024L
 
         const val STORE_DIR = "/data/system/avium/tee_soft_debug"
         const val CONFIG_FILE = "config.conf"
