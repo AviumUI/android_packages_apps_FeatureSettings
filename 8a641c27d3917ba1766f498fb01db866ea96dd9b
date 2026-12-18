@@ -1,0 +1,55 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "266e24fc_823a6def",
+        "filename": "app/src/main/java/org/exthm/featuresettings/tee/TeeSoftDebugActivity.kt",
+        "patchSetId": 1
+      },
+      "lineNbr": 207,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T07:42:25Z",
+      "side": 1,
+      "message": "首次启动的异步配置加载与 `onResume` 重载共用 `generation !\u003d configMutationGeneration` 丢弃逻辑：一旦在首次加载完成前触发 `onKeyboxSelected()` 或点击主开关，首次配置将被永久丢弃，后续 `persistConfigToStore()` 会把默认空配置写回 `config.conf` 清空用户原有设置。建议区分首次加载并增加 `configLoaded` 状态保护。",
+      "revId": "8a641c27d3917ba1766f498fb01db866ea96dd9b",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "0bcb76a6_bf39385e",
+        "filename": "app/src/main/java/org/exthm/featuresettings/tee/TeeSoftDebugActivity.kt",
+        "patchSetId": 1
+      },
+      "lineNbr": 330,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T07:42:25Z",
+      "side": 1,
+      "message": "若在 SAF 文档选择器打开期间发生 Activity 重建，`onKeyboxSelected()` 会在 `onCreate()` 的异步重载回调前同步执行；此处调用 `markConfigMutated()` 会使首次配置加载被丢弃，随后第 346 行 `persistConfigToStore()` 会以默认空值覆盖用户原有的 `enabled`/`mode`/`show_system_apps`/`target_packages`。建议等待首次配置加载完成后再合并更新 `teeKeyboxPath` 并持久化，且不要在导入失败前提前丢弃初始加载。",
+      "revId": "8a641c27d3917ba1766f498fb01db866ea96dd9b",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    },
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "66f1fdab_1e205f0c",
+        "filename": "app/src/main/java/org/exthm/featuresettings/tee/TeeSoftDebugActivity.kt",
+        "patchSetId": 1
+      },
+      "lineNbr": 590,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T07:42:25Z",
+      "side": 1,
+      "message": "冷启动 `reloadConfigFromStoreAsync()`（含应用图标解析）完成前，主开关已可点击且处于默认关闭状态。用户在首次加载返回前点击开关会触发 `markConfigMutated()` + `persistConfigToStore()`，丢弃初始加载并将 `mode`/`keybox_path`/`target_packages` 覆盖为默认值。建议在首次配置加载完成前禁用修改，或先加载文本配置再异步加载图标。",
+      "revId": "8a641c27d3917ba1766f498fb01db866ea96dd9b",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
