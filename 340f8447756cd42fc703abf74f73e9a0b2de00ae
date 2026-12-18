@@ -1,0 +1,21 @@
+{
+  "comments": [
+    {
+      "unresolved": false,
+      "key": {
+        "uuid": "4ca350f4_3703fc8b",
+        "filename": "app/src/main/java/org/exthm/featuresettings/tee/TeeSoftDebugActivity.kt",
+        "patchSetId": 1
+      },
+      "lineNbr": 153,
+      "author": {
+        "id": 1000000
+      },
+      "writtenOn": "2026-12-18T05:30:26Z",
+      "side": 1,
+      "message": "onResume() 异步读取旧配置并在 mainHandler 中无条件覆写 UI 状态与 targetAppEntries，缺少配置 generation 校验且绕过 targetAppsGeneration；在冷启动或恢复期间若用户先修改配置，此处旧快照会将用户修改静默回滚并造成 UI 与磁盘状态不一致。",
+      "revId": "340f8447756cd42fc703abf74f73e9a0b2de00ae",
+      "serverId": "1ec6b3db-b2c1-4fa4-84a2-4c7efe89ba71"
+    }
+  ]
+}
