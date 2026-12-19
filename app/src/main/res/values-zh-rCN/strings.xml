@@ -71,8 +71,12 @@
     <string name="system_group_spoof">伪装</string>
     <string name="vbmeta_update_title">生成 vbmeta digest</string>
     <string name="system_group_mistouch">误触防护</string>
-    <string name="mistouch_prevention_title">误触防护</string>
-    <string name="mistouch_prevention_summary">当屏幕被遮挡时防止误触操作</string>
+    <string name="mistouch_prevention_title">锁屏口袋防误触（普通）</string>
+    <string name="mistouch_prevention_summary">锁屏亮屏时若顶部传感器被遮挡，防止口袋内误触</string>
+    <string name="mistouch_auto_sleep_title">遮挡超时自动熄屏</string>
+    <string name="mistouch_auto_sleep_summary">防误触界面持续显示 3 秒后自动熄屏，减少口袋误唤醒耗电</string>
+    <string name="unlocked_smart_mistouch_title">解锁后智能防误触</string>
+    <string name="unlocked_smart_mistouch_summary">结合前台游戏/全屏状态、多指时序与边缘接触特征算法，防止游戏、全屏视频与曲面屏握持误触</string>
 
     <string name="system_group_gms">谷歌服务</string>
     <string name="gms_enabled_title">启用GMS服务</string>
@@ -106,4 +110,19 @@
     <string name="profile_ime_private">隐私空间</string>
     <string name="privacy_indicator_show_system_apps_title">显示系统应用隐私指示器</string>
     <string name="privacy_indicator_show_system_apps_summary">系统应用使用相机、麦克风或位置信息时显示隐私指示器</string>
+
+    <!-- 系统 -> 权限弹窗 -->
+    <string name="system_group_permission_prompt">权限弹窗</string>
+    <string name="launch_prompt_control_title">应用跳转弹窗快捷控制</string>
+    <string name="clipboard_prompt_control_title">剪贴板弹窗快捷控制</string>
+    <string name="permission_prompt_level_minimal">精简</string>
+    <string name="permission_prompt_level_standard">标准</string>
+    <string name="permission_prompt_level_full">完整</string>
+    <string name="permission_prompt_level_summary_format">%1$s · %2$s</string>
+    <string name="launch_prompt_level_minimal_summary">本次允许、不允许</string>
+    <string name="launch_prompt_level_standard_summary">本次允许、始终允许、不允许</string>
+    <string name="launch_prompt_level_full_summary">本次允许、始终允许、不允许、始终拒绝</string>
+    <string name="clipboard_prompt_level_minimal_summary">仅在使用时允许、不允许</string>
+    <string name="clipboard_prompt_level_standard_summary">仅在使用时允许、仅限这段时间、不允许</string>
+    <string name="clipboard_prompt_level_full_summary">始终允许、仅在使用时允许、仅限这段时间、不允许、始终拒绝</string>
 </resources>

@@ -82,8 +82,12 @@
 
     <!-- System -> Mistouch Prevention -->
     <string name="system_group_mistouch">Mistouch Prevention</string>
-    <string name="mistouch_prevention_title">Mistouch Prevention</string>
-    <string name="mistouch_prevention_summary">Prevent accidental touch when screen is covered</string>
+    <string name="mistouch_prevention_title">Lockscreen pocket mistouch</string>
+    <string name="mistouch_prevention_summary">Prevent accidental touch when the top sensor is covered on lock screen</string>
+    <string name="mistouch_auto_sleep_title">Auto sleep when covered</string>
+    <string name="mistouch_auto_sleep_summary">Automatically turn off the screen after 3 seconds if it stays covered in pocket</string>
+    <string name="unlocked_smart_mistouch_title">Smart unlocked mistouch guard</string>
+    <string name="unlocked_smart_mistouch_summary">Use app state, multi-touch cadence, and edge contact analysis to prevent mistouches in games, fullscreen videos, and curved-edge grip</string>
 
     <!-- GMS -->
     <string name="system_group_gms">Google Services</string>
@@ -119,4 +123,19 @@
     <string name="profile_ime_private">Private space</string>
     <string name="privacy_indicator_show_system_apps_title">Show system app privacy indicators</string>
     <string name="privacy_indicator_show_system_apps_summary">Show privacy indicators when system apps use the camera, microphone, or location</string>
+
+    <!-- System -> Permission Prompts -->
+    <string name="system_group_permission_prompt">Permission prompts</string>
+    <string name="launch_prompt_control_title">App launch prompt controls</string>
+    <string name="clipboard_prompt_control_title">Clipboard prompt controls</string>
+    <string name="permission_prompt_level_minimal">Minimal</string>
+    <string name="permission_prompt_level_standard">Standard</string>
+    <string name="permission_prompt_level_full">Full</string>
+    <string name="permission_prompt_level_summary_format">%1$s · %2$s</string>
+    <string name="launch_prompt_level_minimal_summary">Allow once and Don’t allow</string>
+    <string name="launch_prompt_level_standard_summary">Allow once, Always allow, and Don’t allow</string>
+    <string name="launch_prompt_level_full_summary">Includes Always allow and Always deny</string>
+    <string name="clipboard_prompt_level_minimal_summary">While using the app and Don’t allow</string>
+    <string name="clipboard_prompt_level_standard_summary">While using the app, Temporary, and Don’t allow</string>
+    <string name="clipboard_prompt_level_full_summary">Includes Always allow, Temporary, and Always deny</string>
 </resources>
