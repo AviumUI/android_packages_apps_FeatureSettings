@@ -16,48 +16,793 @@
 
 package org.exthm.featuresettings.tee
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.os.Bundle
-import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import org.exthm.featuresettings.R
+import org.exthm.featuresettings.ui.compose.DrawableImage
+import org.exthm.featuresettings.ui.compose.FeatureSettingsScaffold
+import org.exthm.featuresettings.ui.compose.FeatureSettingsTheme
+import org.exthm.featuresettings.ui.compose.SettingsCardGroup
+import org.exthm.featuresettings.ui.compose.SettingsCardPosition
+import org.exthm.featuresettings.ui.compose.SettingsCheckboxItem
+import org.exthm.featuresettings.ui.compose.SettingsLoadingIndicator
+import org.exthm.featuresettings.ui.compose.SettingsPreferenceItem
+import org.exthm.featuresettings.ui.compose.SettingsSectionHeader
+import org.exthm.featuresettings.ui.compose.SettingsSwitchItem
+import org.exthm.featuresettings.ui.compose.animateSettingsItem
+import org.exthm.featuresettings.ui.compose.cardPositionFor
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
-class TeeSoftDebugActivity : CollapsingToolbarBaseActivity() {
+class TeeSoftDebugActivity : ComponentActivity() {
 
-    var teeEnabled = false
-    var teeMode = MODE_PATCH
-    var teeKeyboxPath = ""
-    var teeShowSystemApps = false
-    val teeTargetPackages = mutableSetOf<String>()
+    private data class ConfigSnapshot(
+        val enabled: Boolean,
+        val mode: String,
+        val keyboxPath: String,
+        val showSystemApps: Boolean,
+        val targetPackages: Set<String>,
+    )
+
+    private data class AppEntry(
+        val packageName: String,
+        val appName: String,
+        val icon: Drawable?,
+    )
+
+    private val ioWorker = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var configMutationGeneration = 0L
+    private var skipNextResumeReload = false
+    private var appPickerGeneration = 0
+    private var targetAppsGeneration = 0
+    private var destroyed = false
+
+    private var teeEnabled by mutableStateOf(false)
+    private var teeMode by mutableStateOf(MODE_PATCH)
+    private var teeKeyboxPath by mutableStateOf("")
+    private var teeShowSystemApps by mutableStateOf(false)
+    private var teeTargetPackages by mutableStateOf<Set<String>>(emptySet())
+    private var targetAppEntries by mutableStateOf<List<AppEntry>>(emptyList())
+
+    private var showModeDialog by mutableStateOf(false)
+    private var pendingRemovePackage by mutableStateOf<String?>(null)
+    private var showAppSelection by mutableStateOf(false)
+    private var loadingSelectableApps by mutableStateOf(false)
+    private var selectableApps by mutableStateOf<List<AppEntry>>(emptyList())
+
+    private val documentPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode != Activity.RESULT_OK || result.data == null) {
+                return@registerForActivityResult
+            }
+            val uri = result.data?.data ?: return@registerForActivityResult
+            onKeyboxSelected(uri)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         title = getString(R.string.tee_soft_debug_title)
 
-        if (savedInstanceState == null) {
-            supportFragmentManager
-                .beginTransaction()
-                .replace(
-                    com.android.settingslib.collapsingtoolbar.R.id.content_frame,
-                    TeeSoftDebugFragment()
-                )
-                .commit()
+        val restoreAppSelection =
+            savedInstanceState?.getBoolean(STATE_SHOW_APP_SELECTION, false) == true
+        showAppSelection = restoreAppSelection
+        if (restoreAppSelection) {
+            loadingSelectableApps = true
+        }
+        skipNextResumeReload = true
+        reloadConfigFromStoreAsync(loadAppPickerAfter = restoreAppSelection)
+
+        setContent {
+            FeatureSettingsTheme {
+                TeeSoftDebugRoot()
+            }
         }
     }
 
-    fun navigateToAppSelection() {
-        supportFragmentManager
-            .beginTransaction()
-            .replace(
-                com.android.settingslib.collapsingtoolbar.R.id.content_frame,
-                TeeAppSelectionFragment()
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(STATE_SHOW_APP_SELECTION, showAppSelection)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (skipNextResumeReload) {
+            skipNextResumeReload = false
+            return
+        }
+        if (!showAppSelection) {
+            reloadConfigFromStoreAsync()
+        }
+    }
+
+    override fun onDestroy() {
+        destroyed = true
+        ioWorker.shutdown()
+        super.onDestroy()
+    }
+
+    private fun runOnIo(block: () -> Unit) {
+        if (destroyed || ioWorker.isShutdown) return
+        try {
+            ioWorker.execute(block)
+        } catch (_: RejectedExecutionException) {
+        }
+    }
+
+    private fun markConfigMutated() {
+        configMutationGeneration++
+    }
+
+    private fun reloadConfigFromStoreAsync(loadAppPickerAfter: Boolean = false) {
+        val generation = configMutationGeneration
+        runOnIo {
+            val snapshot = readConfigSnapshot()
+            val entries = resolveTargetAppEntries(snapshot.targetPackages)
+            mainHandler.post {
+                if (destroyed) return@post
+                if (generation != configMutationGeneration) return@post
+                if (!loadAppPickerAfter && showAppSelection) return@post
+                teeEnabled = snapshot.enabled
+                teeMode = snapshot.mode
+                teeKeyboxPath = snapshot.keyboxPath
+                teeShowSystemApps = snapshot.showSystemApps
+                teeTargetPackages = snapshot.targetPackages
+                targetAppsGeneration++
+                targetAppEntries = entries
+                if (loadAppPickerAfter && showAppSelection) {
+                    loadSelectableApps()
+                }
+            }
+        }
+    }
+
+    private fun currentSnapshot(): ConfigSnapshot = ConfigSnapshot(
+        enabled = teeEnabled,
+        mode = teeMode,
+        keyboxPath = teeKeyboxPath,
+        showSystemApps = teeShowSystemApps,
+        targetPackages = teeTargetPackages,
+    )
+
+    private fun readConfigSnapshot(): ConfigSnapshot {
+        var enabled = false
+        var mode = MODE_PATCH
+        var keyboxPath = ""
+        var showSystemApps = false
+        val targetPackages = linkedSetOf<String>()
+
+        val configFile = File(STORE_DIR, CONFIG_FILE)
+        if (configFile.exists()) {
+            try {
+                for (line in configFile.readText().lines()) {
+                    val sep = line.indexOf('=')
+                    if (sep <= 0) continue
+                    val key = line.substring(0, sep).trim()
+                    val value = line.substring(sep + 1).trim()
+                    when (key) {
+                        "enabled" -> enabled = value == "1" || value.equals("true", ignoreCase = true)
+                        "mode" -> mode = normalizeMode(value)
+                        "keybox_path" -> keyboxPath = value
+                        "show_system_apps" -> {
+                            showSystemApps = value == "1" || value.equals("true", ignoreCase = true)
+                        }
+                        "target_packages" -> {
+                            if (value.isNotEmpty()) {
+                                targetPackages.addAll(
+                                    value.split(",").map { it.trim() }.filter { it.isNotEmpty() },
+                                )
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+
+        return ConfigSnapshot(
+            enabled = enabled,
+            mode = mode,
+            keyboxPath = keyboxPath,
+            showSystemApps = showSystemApps,
+            targetPackages = targetPackages,
+        )
+    }
+
+    private fun persistConfigToStore(snapshot: ConfigSnapshot = currentSnapshot()) {
+        runOnIo {
+            try {
+                val dir = File(STORE_DIR)
+                if (!dir.exists()) {
+                    dir.mkdirs()
+                    dir.setReadable(true, false)
+                    dir.setWritable(true, true)
+                    dir.setExecutable(true, false)
+                }
+                val lines = listOf(
+                    "enabled=${if (snapshot.enabled) "true" else "false"}",
+                    "mode=${snapshot.mode}",
+                    "keybox_path=${snapshot.keyboxPath}",
+                    "show_system_apps=${if (snapshot.showSystemApps) "true" else "false"}",
+                    "target_packages=${snapshot.targetPackages.joinToString(",")}",
+                )
+                val configFile = File(STORE_DIR, CONFIG_FILE)
+                configFile.writeText(lines.joinToString("\n"))
+                configFile.setReadable(true, false)
+                configFile.setWritable(true, true)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    private fun normalizeMode(mode: String): String {
+        return when (mode) {
+            MODE_PATCH, MODE_AUTO, MODE_GENERATE -> mode
+            else -> MODE_PATCH
+        }
+    }
+
+    private fun modeLabelRes(mode: String): Int = when (mode) {
+        MODE_AUTO -> R.string.tee_soft_debug_mode_auto
+        MODE_GENERATE -> R.string.tee_soft_debug_mode_generate
+        else -> R.string.tee_soft_debug_mode_patch
+    }
+
+    private fun launchDocumentPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/xml"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/xml", "application/xml"))
+        }
+        documentPickerLauncher.launch(intent)
+    }
+
+    private fun onKeyboxSelected(uri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
-            .addToBackStack(null)
-            .commit()
+        } catch (e: SecurityException) {
+            e.printStackTrace()
+        }
+
+        markConfigMutated()
+        val appContext = applicationContext
+        runOnIo {
+            val copiedPath = copyKeyboxToStore(appContext, uri)
+            mainHandler.post {
+                if (destroyed) return@post
+                if (copiedPath == null) {
+                    Toast.makeText(
+                        this,
+                        R.string.tee_soft_debug_keybox_pick_failed,
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    return@post
+                }
+                markConfigMutated()
+                teeKeyboxPath = copiedPath
+                persistConfigToStore()
+                Toast.makeText(
+                    this,
+                    getString(R.string.tee_soft_debug_keybox_pick_success, copiedPath),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+
+    private fun copyKeyboxToStore(context: Context, uri: Uri): String? {
+        var tempFile: File? = null
+        return try {
+            val targetDir = File(STORE_DIR)
+            if (!targetDir.exists() && !targetDir.mkdirs()) {
+                return null
+            }
+            targetDir.setReadable(true, false)
+            targetDir.setWritable(true, true)
+            targetDir.setExecutable(true, false)
+
+            val candidate = File(targetDir, "$KEYBOX_FILE.tmp")
+            tempFile = candidate
+            var totalBytes = 0L
+            var exceededLimit = false
+
+            val opened = context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(candidate).use { output ->
+                    val buffer = ByteArray(COPY_BUFFER_SIZE)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        totalBytes += read
+                        if (totalBytes > MAX_KEYBOX_BYTES) {
+                            exceededLimit = true
+                            break
+                        }
+                        if (read > 0) {
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                    output.flush()
+                }
+                true
+            } ?: false
+
+            if (!opened || totalBytes <= 0L || exceededLimit) {
+                candidate.delete()
+                return null
+            }
+
+            val target = File(targetDir, KEYBOX_FILE)
+            if (!candidate.renameTo(target)) {
+                if (target.exists()) {
+                    target.delete()
+                }
+                if (!candidate.renameTo(target)) {
+                    candidate.delete()
+                    return null
+                }
+            }
+            tempFile = null
+            target.setReadable(true, false)
+            target.setWritable(true, true)
+            target.absolutePath
+        } catch (e: Exception) {
+            e.printStackTrace()
+            tempFile?.delete()
+            null
+        }
+    }
+
+    private fun resolveTargetAppEntries(packages: Set<String>): List<AppEntry> {
+        val pm = packageManager
+        return packages.sortedBy { it.lowercase() }.map { pkg ->
+            try {
+                val info = pm.getApplicationInfo(pkg, 0)
+                AppEntry(
+                    packageName = pkg,
+                    appName = info.loadLabel(pm).toString(),
+                    icon = info.loadIcon(pm),
+                )
+            } catch (_: Exception) {
+                AppEntry(
+                    packageName = pkg,
+                    appName = pkg,
+                    icon = null,
+                )
+            }
+        }
+    }
+
+    private fun refreshTargetAppEntries() {
+        val packages = teeTargetPackages
+        val generation = ++targetAppsGeneration
+        runOnIo {
+            val entries = resolveTargetAppEntries(packages)
+            mainHandler.post {
+                if (!destroyed && targetAppsGeneration == generation) {
+                    targetAppEntries = entries
+                }
+            }
+        }
+    }
+
+    private fun openAppSelection() {
+        showAppSelection = true
+        loadSelectableApps()
+    }
+
+    private fun closeAppSelection() {
+        showAppSelection = false
+        refreshTargetAppEntries()
+    }
+
+    private fun loadSelectableApps() {
+        val includeSystem = teeShowSystemApps
+        val generation = ++appPickerGeneration
+        loadingSelectableApps = true
+        val pm = packageManager
+
+        runOnIo {
+            val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
+            val apps = pm.queryIntentActivities(mainIntent, 0)
+                .mapNotNull { it.activityInfo?.applicationInfo }
+                .distinctBy { it.packageName }
+                .filter { app ->
+                    if (includeSystem) true
+                    else (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0
+                }
+                .map { app ->
+                    AppEntry(
+                        packageName = app.packageName,
+                        appName = app.loadLabel(pm).toString(),
+                        icon = app.loadIcon(pm),
+                    )
+                }
+                .sortedBy { it.appName.lowercase() }
+
+            mainHandler.post {
+                if (!destroyed && appPickerGeneration == generation) {
+                    selectableApps = apps
+                    loadingSelectableApps = false
+                }
+            }
+        }
+    }
+
+    private fun toggleTargetPackage(packageName: String, selected: Boolean) {
+        val updated = if (selected) {
+            teeTargetPackages + packageName
+        } else {
+            teeTargetPackages - packageName
+        }
+        if (updated == teeTargetPackages) return
+        markConfigMutated()
+        teeTargetPackages = updated
+        persistConfigToStore()
+    }
+
+    private fun removeTargetPackage(packageName: String) {
+        if (packageName !in teeTargetPackages) return
+        markConfigMutated()
+        teeTargetPackages = teeTargetPackages - packageName
+        persistConfigToStore()
+        refreshTargetAppEntries()
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun TeeSoftDebugRoot() {
+        BackHandler(enabled = showAppSelection) {
+            closeAppSelection()
+        }
+
+        val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+        AnimatedContent(
+            targetState = showAppSelection,
+            transitionSpec = { fadeIn(fastEffects) togetherWith fadeOut(fastEffects) },
+            label = "teeScreenTransition",
+        ) { inAppPicker ->
+            if (inAppPicker) {
+                TeeAppSelectionScreen(onBack = { closeAppSelection() })
+            } else {
+                TeeMainSettingsScreen(onBack = { finish() })
+            }
+        }
+    }
+
+    @Composable
+    private fun TeeMainSettingsScreen(onBack: () -> Unit) {
+        val keyboxSummary = if (teeKeyboxPath.isEmpty()) {
+            stringResource(R.string.tee_soft_debug_keybox_path_summary)
+        } else {
+            teeKeyboxPath
+        }
+
+        FeatureSettingsScaffold(
+            title = stringResource(R.string.tee_soft_debug_title),
+            showBackButton = true,
+            onBack = onBack,
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+            ) {
+                item(key = "tee_main_controls") {
+                    SettingsCardGroup(modifier = animateSettingsItem()) {
+                        SettingsSwitchItem(
+                            title = stringResource(R.string.tee_soft_debug_enable_title),
+                            summary = stringResource(R.string.tee_soft_debug_summary),
+                            checked = teeEnabled,
+                            position = SettingsCardPosition.First,
+                            onCheckedChange = { enabled ->
+                                markConfigMutated()
+                                teeEnabled = enabled
+                                persistConfigToStore()
+                            },
+                        )
+                        SettingsPreferenceItem(
+                            title = stringResource(R.string.tee_soft_debug_mode_title),
+                            summary = stringResource(modeLabelRes(teeMode)),
+                            enabled = teeEnabled,
+                            showChevron = true,
+                            position = SettingsCardPosition.Middle,
+                            onClick = { showModeDialog = true },
+                        )
+                        SettingsPreferenceItem(
+                            title = stringResource(R.string.tee_soft_debug_keybox_path_title),
+                            summary = keyboxSummary,
+                            enabled = teeEnabled,
+                            showChevron = true,
+                            position = SettingsCardPosition.Last,
+                            onClick = { launchDocumentPicker() },
+                        )
+                    }
+                }
+
+                item(key = "tee_apps_header") {
+                    SettingsSectionHeader(
+                        title = stringResource(R.string.tee_soft_debug_applications_title),
+                        modifier = animateSettingsItem(),
+                    )
+                }
+
+                item(key = "tee_apps_controls") {
+                    SettingsCardGroup(modifier = animateSettingsItem()) {
+                        SettingsSwitchItem(
+                            title = stringResource(R.string.tee_soft_debug_show_system_apps_title),
+                            summary = stringResource(R.string.tee_soft_debug_show_system_apps_summary),
+                            checked = teeShowSystemApps,
+                            enabled = teeEnabled,
+                            position = SettingsCardPosition.First,
+                            onCheckedChange = { showSystem ->
+                                markConfigMutated()
+                                teeShowSystemApps = showSystem
+                                persistConfigToStore()
+                            },
+                        )
+                        SettingsPreferenceItem(
+                            title = stringResource(R.string.tee_soft_debug_add_app),
+                            enabled = teeEnabled,
+                            showChevron = true,
+                            position = SettingsCardPosition.Last,
+                            onClick = { openAppSelection() },
+                        )
+                    }
+                }
+
+                item(key = "tee_apps_spacer") {
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                if (targetAppEntries.isEmpty()) {
+                    item(key = "tee_apps_empty") {
+                        SettingsCardGroup(modifier = animateSettingsItem()) {
+                            SettingsPreferenceItem(
+                                title = stringResource(R.string.tee_soft_debug_applications_empty),
+                                enabled = false,
+                                position = SettingsCardPosition.Single,
+                            )
+                        }
+                    }
+                } else {
+                    itemsIndexed(
+                        items = targetAppEntries,
+                        key = { _, app -> "target_app:${app.packageName}" },
+                    ) { index, app ->
+                        Box(
+                            modifier = animateSettingsItem(
+                                Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .padding(bottom = if (index < targetAppEntries.lastIndex) 2.dp else 0.dp),
+                            ),
+                        ) {
+                            SettingsPreferenceItem(
+                                title = app.appName,
+                                summary = app.packageName,
+                                enabled = teeEnabled,
+                                position = cardPositionFor(index, targetAppEntries.size),
+                                icon = app.icon?.let { drawable ->
+                                    {
+                                        DrawableImage(
+                                            drawable = drawable,
+                                            contentDescription = app.appName,
+                                            size = 36.dp,
+                                        )
+                                    }
+                                },
+                                onClick = { pendingRemovePackage = app.packageName },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showModeDialog) {
+            val modeOptions = listOf(
+                MODE_PATCH to R.string.tee_soft_debug_mode_patch,
+                MODE_AUTO to R.string.tee_soft_debug_mode_auto,
+                MODE_GENERATE to R.string.tee_soft_debug_mode_generate,
+            )
+            AlertDialog(
+                onDismissRequest = { showModeDialog = false },
+                title = { Text(stringResource(R.string.tee_soft_debug_mode_title)) },
+                text = {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        modeOptions.forEach { (value, labelRes) ->
+                            val selected = teeMode == value
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectable(
+                                        selected = selected,
+                                        role = Role.RadioButton,
+                                        onClick = {
+                                            markConfigMutated()
+                                            teeMode = normalizeMode(value)
+                                            persistConfigToStore()
+                                            showModeDialog = false
+                                        },
+                                    )
+                                    .padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(
+                                    selected = selected,
+                                    onClick = null,
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = stringResource(labelRes),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showModeDialog = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+
+        pendingRemovePackage?.let { pkg ->
+            AlertDialog(
+                onDismissRequest = { pendingRemovePackage = null },
+                text = {
+                    Text(stringResource(R.string.tee_soft_debug_remove_app_message, pkg))
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pendingRemovePackage = null
+                            removeTargetPackage(pkg)
+                        },
+                    ) {
+                        Text(stringResource(android.R.string.ok))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingRemovePackage = null }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+            )
+        }
+    }
+
+    @Composable
+    private fun TeeAppSelectionScreen(onBack: () -> Unit) {
+        FeatureSettingsScaffold(
+            title = stringResource(R.string.tee_soft_debug_choose_app),
+            showBackButton = true,
+            onBack = onBack,
+        ) { padding ->
+            if (loadingSelectableApps) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SettingsLoadingIndicator()
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+                ) {
+                    itemsIndexed(
+                        items = selectableApps,
+                        key = { _, app -> "picker_app:${app.packageName}" },
+                    ) { index, app ->
+                        val checked = app.packageName in teeTargetPackages
+                        Box(
+                            modifier = animateSettingsItem(
+                                Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .padding(bottom = if (index < selectableApps.lastIndex) 2.dp else 0.dp),
+                            ),
+                        ) {
+                            SettingsCheckboxItem(
+                                title = app.appName,
+                                summary = app.packageName,
+                                checked = checked,
+                                position = cardPositionFor(index, selectableApps.size),
+                                icon = app.icon?.let { drawable ->
+                                    {
+                                        DrawableImage(
+                                            drawable = drawable,
+                                            contentDescription = app.appName,
+                                            size = 36.dp,
+                                        )
+                                    }
+                                },
+                                onCheckedChange = { isChecked ->
+                                    toggleTargetPackage(app.packageName, isChecked)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     companion object {
-        private const val MODE_PATCH = "patch"
+        private const val STATE_SHOW_APP_SELECTION = "show_app_selection"
+
+        private const val COPY_BUFFER_SIZE = 8 * 1024
+        private const val MAX_KEYBOX_BYTES = 1024L * 1024L
+
+        const val STORE_DIR = "/data/system/avium/tee_soft_debug"
+        const val CONFIG_FILE = "config.conf"
+        const val KEYBOX_FILE = "keybox.xml"
+
+        const val MODE_PATCH = "patch"
+        const val MODE_AUTO = "auto"
+        const val MODE_GENERATE = "generate"
 
         fun newIntent(context: Context): Intent {
             return Intent(context, TeeSoftDebugActivity::class.java)
